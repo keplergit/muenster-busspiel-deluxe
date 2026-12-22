@@ -1,366 +1,256 @@
+/** Oncoming vehicles in 3D. Front towards -z, road at y = 0. Shapes are built once per type and colour. */
 import * as THREE from 'three';
-import { createRoundedBoxGeometry } from './geo3d.js';
-import {
-  createChevronRearTexture,
-  createPoliceSideTexture,
-  createRtwSideTexture
-} from './textures3d.js';
+import { Kit, mix, roundedSlab } from './geo3d.js';
+import { VEHICLE_LENGTH } from './traffic.js';
+import { fillRR, FONT, makeCanvas } from './draw2d.js';
+import { toTexture } from './textures3d.js';
 
-let cachedPolSideTex = null;
-let cachedRtwSideTex = null;
-let cachedChevronTex = null;
+const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.05 });
+const glass = new THREE.MeshStandardMaterial({ color: '#26333f', roughness: 0.08, metalness: 0.5 });
+const rubber = new THREE.MeshLambertMaterial({ vertexColors: true });
+const lampFront = new THREE.MeshBasicMaterial({ color: '#fff7d8' });
+const lampRear = new THREE.MeshBasicMaterial({ color: '#d8281c' });
+const beaconOn = { blue: new THREE.MeshBasicMaterial({ color: '#7cc0ff' }), orange: new THREE.MeshBasicMaterial({ color: '#ffb13c' }) };
+const beaconOff = { blue: new THREE.MeshStandardMaterial({ color: '#1b4f9c', roughness: 0.2 }), orange: new THREE.MeshStandardMaterial({ color: '#a85a10', roughness: 0.2 }) };
+let signMat = null;
+const SIGNS = {};
 
-/**
- * Creates detailed 3D models for oncoming Münster traffic:
- * car, truck, bus, garbage (AWM with orange beacon), fire (with roof ladder & blue beacons),
- * ambulance (RTW with red cross & blue beacons), police (NRW silver-blue-neon with lightbar).
- * Local forward direction is -Z (same convention as player bus).
- */
-export function createTrafficVehicle3D(vehicle) {
-  const g = new THREE.Group();
-  const wheels = [];
-  const beaconsA = [];
-  const beaconsB = [];
+/** All lettering in one texture. */
+function signs() {
+  if (signMat) return signMat;
+  const rows = [
+    ['fire', 'FEUERWEHR', '#ffffff', null], ['112', '112', '#ffffff', null], ['rescue', 'RETTUNGSDIENST', '#ffffff', '#ff3b2a'],
+    ['112r', '112', '#e0291c', null], ['police', 'POLIZEI', '#ffffff', '#1463b8'], ['awm', 'AWM MÜNSTER', '#ef7d17', '#ffffff'],
+    ['fruit', 'OBST & GEMÜSE', '#17324d', null], ['bus', 'STADTWERKE MÜNSTER', '#ffffff', null]
+  ];
+  const c = makeCanvas(1024, 1024);
+  const g = c.getContext('2d');
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  rows.forEach(([key, text, fg, bg], i) => {
+    if (bg) fillRR(g, 0, i * 128 + 4, 1024, 120, 0, bg);
+    g.fillStyle = fg;
+    g.font = `900 100px ${FONT}`;
+    g.fillText(text, 512, i * 128 + 70, 1000);
+    SIGNS[key] = [0.002, 1 - ((i + 1) * 128 - 6) / 1024, 0.998, 1 - (i * 128 + 6) / 1024];
+  });
+  signMat = new THREE.MeshLambertMaterial({ map: toTexture(c), alphaTest: 0.4, vertexColors: true });
+  return signMat;
+}
 
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.1, metalness: 0.55 });
-  const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+const M = new THREE.Matrix4();
+/** Side profile [(metres forward, height)...] pushed out to the vehicle's width. */
+const profile = (k, bucket, pts, width, color, bevel = 0.09, x = 0) => {
+  const g = roundedSlab(pts, width, bevel);
+  k.geom(bucket, g, color, M.makeRotationY(Math.PI / 2).setPosition(x, 0, 0));
+  g.dispose();
+};
+const both = (fn) => [-1, 1].forEach(fn);
+/** Lettering on both sides, readable from either side. */
+const sideSign = (k, key, z, y, len, h, x) => both((s) => {
+  const [a, b] = s > 0 ? [z + len / 2, z - len / 2] : [z - len / 2, z + len / 2];
+  k.quad('sign', [s * x, y, a], [s * x, y, b], [s * x, y + h, b], [s * x, y + h, a], '#ffffff', SIGNS[key]);
+});
+const sideBox = (k, name, x, y, z, h, len, color) => both((s) => k.box(name, s * x, y, z, 0.03, h, len, color));
 
-  const addWheel = (x, z, r = 0.42) => {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.28, 16), tireMat);
-    w.rotation.z = Math.PI / 2;
-    w.position.set(x, r, z);
-    w.castShadow = true;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, 0.3, 12), rimMat);
-    w.add(rim);
-    g.add(w);
-    wheels.push(w);
-  };
+function lights(k, front, rear, x, y, rearY = y) {
+  both((s) => {
+    k.box('front', s * x, y, -front, 0.3, 0.17, 0.05, '#ffffff', { bottom: true });
+    k.box('rear', s * x, rearY, rear, 0.17, 0.28, 0.05, '#ffffff', { bottom: true });
+  });
+  k.box('paint', 0, 0.42, -front - 0.005, 0.52, 0.13, 0.03, '#f7f5ee');
+  k.box('paint', 0, 0.52, rear + 0.005, 0.52, 0.13, 0.03, '#f7f5ee');
+}
 
-  const addBeacon = (x, y, z, hexColor, groupList) => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: hexColor,
-      emissive: hexColor,
-      emissiveIntensity: 0.2,
-      roughness: 0.2
+/** Each builder fills the kit and returns wheels ([z of the axles], radius, half track) and beacons. */
+const BUILD = {
+  car(k, c) {
+    profile(k, 'paint', [[-2.16, 0.3], [-2.2, 0.78], [-1.95, 0.95], [0.95, 0.95], [2.05, 0.8], [2.2, 0.58], [2.16, 0.3]], 1.8, c, 0.14);
+    profile(k, 'glass', [[-1.72, 0.9], [-1.25, 1.42], [0.2, 1.44], [1.02, 0.9]], 1.56, '#ffffff', 0.1);
+    profile(k, 'paint', [[-1.32, 1.4], [-1.18, 1.5], [0.12, 1.51], [0.24, 1.41]], 1.5, c, 0.05);
+    both((s) => {
+      k.bar('paint', [s * 0.75, 0.92, -0.98], [s * 0.7, 1.45, -0.2], 0.06, c);
+      k.box('paint', s * 0.77, 0.93, 0.35, 0.05, 0.5, 0.09, c);
+      k.box('paint', s * 1.0, 0.93, -0.85, 0.2, 0.13, 0.1, c, { bottom: true });
+      k.box('paint', s * 0.905, 0.74, 0.15, 0.03, 0.035, 0.2, '#e8edf1');
     });
-    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.22, 12), mat);
-    dome.position.set(x, y, z);
-    g.add(dome);
-    groupList.push(mat);
-  };
-
-  if (vehicle.type === 'police') {
-    // Authentic Polizei NRW / Münster Mercedes-Benz Vito Patrol Van (Silver + RAL 5017 Blue + VESBA Neon-Yellow!)
-    if (!cachedPolSideTex) cachedPolSideTex = createPoliceSideTexture();
-    if (!cachedChevronTex) cachedChevronTex = createChevronRearTexture();
-
-    const silverMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.26, metalness: 0.42 });
-    const polBlueMat = new THREE.MeshStandardMaterial({ color: 0x005ca9, roughness: 0.28, metalness: 0.2 });
-    const polSideMat = new THREE.MeshStandardMaterial({ map: cachedPolSideTex, roughness: 0.28, metalness: 0.25 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.85, roughness: 0.18 });
-
-    // Lower van body with silver/blue/neon POLIZEI NRW side branding
-    const lowerMats = [polSideMat, polSideMat, silverMat, darkMat, polBlueMat, polBlueMat];
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.94, 4.95), lowerMats);
-    lower.position.set(0, 0.88, 0.1);
-    lower.castShadow = true;
-    g.add(lower);
-
-    // Aerodynamic sloped front hood (Mercedes Vito nose)
-    const hood = new THREE.Mesh(createRoundedBoxGeometry(1.98, 0.62, 1.25, 0.16, 3), polBlueMat);
-    hood.position.set(0, 0.94, -2.05);
-    hood.rotation.x = 0.14;
-    hood.castShadow = true;
-    g.add(hood);
-
-    // Rounded high van roof & dark panoramic side windows
-    const upper = new THREE.Mesh(createRoundedBoxGeometry(1.94, 0.9, 3.85, 0.16, 3), silverMat);
-    upper.position.set(0, 1.72, 0.62);
-    upper.castShadow = true;
-    g.add(upper);
-
-    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.68, 3.4), glassMat);
-    sideWin.position.set(0, 1.7, 0.62);
-    g.add(sideWin);
-
-    const frontWin = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.84, 0.08), glassMat);
-    frontWin.position.set(0, 1.66, -1.36);
-    frontWin.rotation.x = 0.34;
-    g.add(frontWin);
-
-    // Grille + Mercedes chrome bar + LED headlights + BLUE grill front flashers!
-    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.3, 0.08), darkMat);
-    grille.position.set(0, 0.78, -2.66);
-    const chromeBar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.05, 0.1), chromeMat);
-    chromeBar.position.set(0, 0.82, -2.67);
-    g.add(grille, chromeBar);
-
-    [-0.72, 0.72].forEach((lx) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.08), headMat);
-      hl.position.set(lx, 0.86, -2.64);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.08), tailMat);
-      tl.position.set(lx * 1.15, 1.1, 2.58);
-      g.add(hl, tl);
-    });
-    // Front grill blue LED flashers!
-    addBeacon(-0.32, 0.76, -2.7, 0x38bdf8, beaconsB);
-    addBeacon(0.32, 0.76, -2.7, 0x2563eb, beaconsA);
-
-    // Side mirrors
-    [-1.12, 1.12].forEach((mx) => {
-      const mir = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.24, 0.14, 0.04, 2), darkMat);
-      mir.position.set(mx, 1.44, -1.25);
-      g.add(mir);
-    });
-
-    // Sleek Hänsch DBS LED Lightbar on roof (white center + dual bright blue LED pods!)
-    const barCenter = new THREE.Mesh(createRoundedBoxGeometry(0.65, 0.14, 0.3, 0.04, 2), chromeMat);
-    barCenter.position.set(0, 2.24, -0.55);
-    g.add(barCenter);
-    addBeacon(-0.56, 2.26, -0.55, 0x38bdf8, beaconsA);
-    addBeacon(0.56, 2.26, -0.55, 0x2563eb, beaconsB);
-
-    // Rear warning chevron strip
-    const rearWarn = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.6, 0.42),
-      new THREE.MeshStandardMaterial({ map: cachedChevronTex, roughness: 0.4 })
-    );
-    rearWarn.position.set(0, 0.8, 2.59);
-    g.add(rearWarn);
-
-    addWheel(-0.98, -1.55, 0.4);
-    addWheel(0.98, -1.55, 0.4);
-    addWheel(-0.98, 1.65, 0.4);
-    addWheel(0.98, 1.65, 0.4);
-  } else if (vehicle.type === 'car') {
-    const bodyCol = parseInt(vehicle.color.replace('#', ''), 16);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.3, metalness: 0.25 });
-
-    // Rounded aerodynamic car body & cabin
-    const lower = new THREE.Mesh(createRoundedBoxGeometry(1.92, 0.7, 4.35, 0.16, 3), bodyMat);
-    lower.position.set(0, 0.72, 0);
-    lower.castShadow = true;
-    g.add(lower);
-
-    const cabin = new THREE.Mesh(createRoundedBoxGeometry(1.66, 0.62, 2.25, 0.18, 3), bodyMat);
-    cabin.position.set(0, 1.32, 0.15);
-    cabin.castShadow = true;
-    g.add(cabin);
-
-    // Windows
-    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.44, 1.85), glassMat);
-    sideWin.position.set(0, 1.32, 0.15);
-    g.add(sideWin);
-    const frontWin = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.52, 0.08), glassMat);
-    frontWin.position.set(0, 1.3, -0.98);
-    frontWin.rotation.x = 0.32;
-    g.add(frontWin);
-
-    // Headlights & taillights
-    [-0.68, 0.68].forEach((lx) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), headMat);
-      hl.position.set(lx, 0.76, -2.16);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), tailMat);
-      tl.position.set(lx, 0.76, 2.16);
-      g.add(hl, tl);
-    });
-
-    addWheel(-0.92, -1.3, 0.38);
-    addWheel(0.92, -1.3, 0.38);
-    addWheel(-0.92, 1.32, 0.38);
-    addWheel(0.92, 1.32, 0.38);
-  } else if (vehicle.type === 'ambulance') {
-    // Authentic Feuerwehr Münster RTW (Mercedes Sprinter + WAS/GSF White Box + Red/Yellow Chevron + Integrated LEDs!)
-    if (!cachedRtwSideTex) cachedRtwSideTex = createRtwSideTexture();
-    if (!cachedChevronTex) cachedChevronTex = createChevronRearTexture();
-
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.1 });
-    const rtwSideMat = new THREE.MeshStandardMaterial({ map: cachedRtwSideTex, roughness: 0.3 });
-    const chevronMat = new THREE.MeshStandardMaterial({ map: cachedChevronTex, roughness: 0.35 });
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.32 });
-
-    // Mercedes Sprinter rounded cab + sloped nose
-    const cab = new THREE.Mesh(createRoundedBoxGeometry(2.12, 1.72, 1.75, 0.18, 3), whiteMat);
-    cab.position.set(0, 1.32, -1.95);
-    cab.castShadow = true;
-    const nose = new THREE.Mesh(createRoundedBoxGeometry(2.04, 0.72, 0.95, 0.16, 3), whiteMat);
-    nose.position.set(0, 0.92, -2.85);
-    nose.rotation.x = 0.15;
-    nose.castShadow = true;
-    const redHoodBand = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.24, 0.85), redMat);
-    redHoodBand.position.set(0, 0.95, -2.86);
-    redHoodBand.rotation.x = 0.15;
-
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.92, 0.08), glassMat);
-    wind.position.set(0, 1.75, -2.65);
-    wind.rotation.x = 0.26;
-
-    // Sprinter grille + headlights + blue LED front flashers
-    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.36, 0.08), darkMat);
-    grille.position.set(0, 0.82, -3.32);
-    [-0.78, 0.78].forEach((lx) => {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.08), headMat);
-      hl.position.set(lx, 0.88, -3.3);
-      g.add(hl);
-    });
-    addBeacon(-0.34, 0.82, -3.35, 0x38bdf8, beaconsB);
-    addBeacon(0.34, 0.82, -3.35, 0x2563eb, beaconsA);
-
-    // Side mirrors
-    [-1.2, 1.2].forEach((mx) => {
-      const mir = new THREE.Mesh(createRoundedBoxGeometry(0.16, 0.34, 0.12, 0.04, 2), darkMat);
-      mir.position.set(mx, 1.56, -2.25);
-      g.add(mir);
-    });
-
-    // Large WAS/GSF Medical Box with FEUERWEHR MÜNSTER / RETTUNGSDIENST 112 branding + Rear Chevron!
-    const boxMats = [rtwSideMat, rtwSideMat, whiteMat, darkMat, chevronMat, whiteMat];
-    const box = new THREE.Mesh(new THREE.BoxGeometry(2.36, 2.24, 4.35), boxMats);
-    box.position.set(0, 1.66, 1.05);
-    box.castShadow = true;
-
-    // Rounded aerodynamic roof spoiler overhang above cab with integrated corner blue LEDs!
-    const roofCap = new THREE.Mesh(createRoundedBoxGeometry(2.34, 0.34, 4.85, 0.14, 3), whiteMat);
-    roofCap.position.set(0, 2.86, 0.8);
-    roofCap.castShadow = true;
-
-    const frontSpoiler = new THREE.Mesh(createRoundedBoxGeometry(2.2, 0.56, 0.9, 0.16, 3), redMat);
-    frontSpoiler.position.set(0, 2.52, -1.55);
-
-    g.add(cab, nose, redHoodBand, wind, grille, box, roofCap, frontSpoiler);
-
-    // Integrated modern blue LED beacons at front & rear corners of the WAS roof!
-    addBeacon(-0.88, 2.66, -1.92, 0x38bdf8, beaconsA);
-    addBeacon(0.88, 2.66, -1.92, 0x2563eb, beaconsB);
-    addBeacon(-0.88, 2.92, 3.12, 0x2563eb, beaconsB);
-    addBeacon(0.88, 2.92, 3.12, 0x38bdf8, beaconsA);
-
-    addWheel(-1.08, -2.15, 0.45);
-    addWheel(1.08, -2.15, 0.45);
-    addWheel(-1.08, 1.7, 0.45);
-    addWheel(1.08, 1.7, 0.45);
-  } else if (vehicle.type === 'fire') {
-    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.28, metalness: 0.15 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
-    const shutterMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.5, roughness: 0.35 });
-
-    const body = new THREE.Mesh(createRoundedBoxGeometry(2.46, 2.32, 7.62, 0.16, 3), redMat);
-    body.position.set(0, 1.72, 0);
-    body.castShadow = true;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.49, 0.34, 7.64), whiteMat);
-    stripe.position.set(0, 0.95, 0);
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.05, 0.1), glassMat);
-    wind.position.set(0, 2.05, -3.82);
-
-    // Equipment roller shutters on sides
-    [-1.24, 1.24].forEach((sx) => {
-      for (const sz of [-0.4, 2.1]) {
-        const sh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 1.8), shutterMat);
-        sh.position.set(sx, 1.85, sz);
-        g.add(sh);
-      }
-    });
-
-    // 3D Roof Ladder!
-    [-0.36, 0.36].forEach((lx) => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 5.4), rimMat);
-      rail.position.set(lx, 3.02, 0.7);
-      g.add(rail);
-    });
-    for (let lz = -1.7; lz <= 3.1; lz += 0.6) {
-      const rung = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.06), rimMat);
-      rung.position.set(0, 3.02, lz);
-      g.add(rung);
+    lights(k, 2.19, 2.2, 0.62, 0.62);
+    return { axles: [-1.34, 1.34], r: 0.34, x: 0.8 };
+  },
+  truck(k, c) {
+    k.box('paint', 0, 1.0, 1.15, 2.46, 2.65, 5.85, '#f4f7f9', { bottom: true });
+    sideBox(k, 'paint', 1.235, 1.42, 1.15, 0.3, 5.8, '#e2452f');
+    sideSign(k, 'fruit', 1.15, 1.95, 4.6, 0.62, 1.245);
+    for (const [i, col] of ['#e2452f', '#ffb01f', '#42c06a', '#8b46d1'].entries()) both((s) => k.ball('paint', s * 1.22, 2.98, -0.6 + i * 1.15, 0.33, col, { seg: 12, sx: 0.12 }));
+    profile(k, 'paint', [[2.05, 0.55], [2.05, 2.95], [3.4, 2.95], [3.92, 2.0], [4.06, 1.6], [4.06, 0.55]], 2.36, c, 0.12);
+    profile(k, 'glass', [[2.75, 1.75], [2.75, 2.7], [3.42, 2.7], [3.93, 1.75]], 2.4, '#ffffff', 0.05);
+    k.box('glass', 0, 1.78, -3.93, 2.0, 0.6, 0.12, '#ffffff');
+    k.box('paint', 0, 0.55, 0, 1.6, 0.45, 7.8, '#2b333b');
+    lights(k, 4.09, 4.09, 0.9, 0.78, 0.85);
+    return { axles: [-2.9, 2.0, 3.1], r: 0.49, x: 1.05 };
+  },
+  bus(k) {
+    const c = '#0c69bd';
+    profile(k, 'paint', [[-6, 0.32], [-6, 2.98], [5.6, 2.98], [5.94, 2.6], [6, 1.2], [6, 0.32]], 2.5, c, 0.13);
+    profile(k, 'glass', [[-5.6, 1.32], [-5.6, 2.52], [5.3, 2.52], [5.3, 1.32]], 2.53, '#ffffff', 0.03);
+    k.box('glass', 0, 1.2, -5.93, 2.2, 1.35, 0.12, '#ffffff');
+    k.box('paint', 0, 2.98, 0.8, 2.0, 0.26, 7, '#e9eef2');
+    sideBox(k, 'paint', 1.245, 0.96, 0, 0.17, 11.8, '#ffffff');
+    sideBox(k, 'paint', 1.247, 0.76, 0, 0.13, 11.8, '#35b34a');
+    sideSign(k, 'bus', 1.5, 2.6, 4.6, 0.3, 1.262);
+    k.box('front', 0, 2.63, -5.93, 1.5, 0.24, 0.06, '#ffb52e');
+    lights(k, 6.0, 6.0, 0.95, 0.78, 1.0);
+    return { axles: [-3.25, 2.6], r: 0.49, x: 1.08 };
+  },
+  garbage(k) {
+    const c = '#f0801c';
+    profile(k, 'paint', [[-4.1, 0.75], [-4.15, 1.9], [-3.4, 3.3], [1.55, 3.3], [1.55, 0.75]], 2.46, c, 0.12);
+    for (let z = -1.3; z < 3; z += 0.75) sideBox(k, 'paint', 1.235, 0.85, z, 0.9, 0.09, mix(c, '#7a3200', 0.4));
+    sideSign(k, 'awm', 0.9, 1.95, 4.3, 0.62, 1.25);
+    k.box('paint', 0, 0.7, 4.15, 2.2, 0.85, 0.35, '#4d565e', { bottom: true });
+    for (const s of [-0.55, 0.55]) {
+      k.box('paint', s, 0.75, 4.5, 0.62, 1.05, 0.55, s < 0 ? '#2f4f8a' : '#3b3f45', { bottom: true });
+      k.box('paint', s, 1.8, 4.5, 0.68, 0.08, 0.62, s < 0 ? '#e6c51f' : '#22262b', { bottom: true });
     }
+    profile(k, 'paint', [[1.75, 0.55], [1.75, 2.85], [3.35, 2.85], [3.95, 1.95], [4.18, 1.6], [4.18, 0.55]], 2.36, c, 0.12);
+    profile(k, 'glass', [[2.6, 1.7], [2.6, 2.62], [3.35, 2.62], [3.93, 1.7]], 2.4, '#ffffff', 0.05);
+    k.box('glass', 0, 1.7, -4.0, 2.0, 0.6, 0.14, '#ffffff');
+    k.box('paint', 0, 0.55, 0, 1.6, 0.4, 7.9, '#2b333b');
+    lights(k, 4.2, 4.2, 0.9, 0.78, 1.75);
+    return { axles: [-2.9, 1.6, 2.7], r: 0.49, x: 1.05, beacons: [[-0.6, 2.9, -2.6, 0], [0.6, 2.9, -2.6, 1], [0, 3.35, 3.2, 1]], rgb: 'orange' };
+  },
+  fire(k) {
+    const c = '#e1281d';
+    profile(k, 'paint', [[-4.15, 0.55], [-4.15, 3.05], [3.55, 3.05], [4.02, 2.2], [4.17, 1.5], [4.17, 0.55]], 2.44, c, 0.12);
+    profile(k, 'glass', [[0.95, 1.85], [0.95, 2.78], [3.5, 2.78], [3.98, 1.85]], 2.47, '#ffffff', 0.04);
+    both((s) => k.box('paint', s * 1.23, 1.8, -2.15, 0.04, 1.05, 0.24, c));
+    k.box('glass', 0, 1.85, -4.02, 2.05, 0.75, 0.14, '#ffffff');
+    for (const z of [3.2, 1.7, 0.2]) {
+      sideBox(k, 'paint', 1.225, 1.45, z, 1.35, 1.36, '#c9d2da');
+      for (let y = 1.6; y < 2.75; y += 0.17) sideBox(k, 'paint', 1.24, y, z, 0.03, 1.3, '#8f9ca8');
+    }
+    sideBox(k, 'paint', 1.228, 1.02, 0, 0.26, 8.1, '#ffffff');
+    sideBox(k, 'paint', 1.23, 0.86, 0, 0.12, 8.1, '#ffe14d');
+    sideSign(k, 'fire', -2.35, 1.38, 2.7, 0.34, 1.252);
+    k.quad('sign', [1.05, 1.42, -4.2], [-1.05, 1.42, -4.2], [-1.05, 1.68, -4.16], [1.05, 1.68, -4.16], '#ffffff', SIGNS.fire);
+    // Ladder
+    both((s) => k.box('paint', s * 0.34, 3.32, 1.1, 0.09, 0.14, 5.9, '#dfe6ec', { bottom: true }));
+    for (let z = -1.7; z < 4; z += 0.45) k.box('paint', 0, 3.36, z, 0.66, 0.06, 0.07, '#dfe6ec', { bottom: true });
+    for (const z of [-1.4, 3.4]) k.box('paint', 0, 3.02, z, 1.2, 0.32, 0.16, '#59626c');
+    lights(k, 4.19, 4.19, 0.9, 0.72, 1.2);
+    return { axles: [-2.7, 2.4], r: 0.51, x: 1.04, beacons: [[-0.85, 3.08, -3.1, 0], [0.85, 3.08, -3.1, 1], [-0.9, 3.08, 3.85, 1], [0.9, 3.08, 3.85, 0]], rgb: 'blue' };
+  },
+  ambulance(k) {
+    const w = '#f6f8fa';
+    k.box('paint', 0, 0.55, 1.2, 2.24, 2.35, 4.15, w, { bottom: true });
+    profile(k, 'paint', [[0.7, 0.45], [0.7, 2.62], [1.5, 2.62], [2.42, 1.7], [3.1, 1.42], [3.3, 1.1], [3.3, 0.45]], 2.0, w, 0.12);
+    profile(k, 'glass', [[1.02, 1.62], [1.02, 2.42], [1.52, 2.42], [2.3, 1.62]], 2.04, '#ffffff', 0.04);
+    k.quad('glass', [0.88, 1.68, -2.52], [-0.88, 1.68, -2.52], [-0.8, 2.5, -1.7], [0.8, 2.5, -1.7], '#ffffff');
+    sideBox(k, 'paint', 1.125, 1.0, 1.2, 0.36, 4.12, '#ff3b2a');
+    sideBox(k, 'paint', 1.005, 1.0, -2.05, 0.36, 2.3, '#ff3b2a');
+    sideBox(k, 'paint', 1.128, 0.86, 1.2, 0.12, 4.12, '#e3ff4d');
+    sideSign(k, 'rescue', 1.2, 1.02, 3.5, 0.32, 1.145);
+    sideSign(k, '112r', 0.35, 1.62, 2.6, 0.62, 1.126);
+    both((s) => {
+      k.box('paint', s * 1.13, 1.62, 2.5, 0.03, 0.8, 0.24, '#e0291c');
+      k.box('paint', s * 1.13, 1.9, 2.5, 0.03, 0.24, 0.8, '#e0291c');
+    });
+    k.box('paint', 0, 2.62, -1.0, 1.7, 0.2, 0.5, w);
+    lights(k, 3.3, 3.29, 0.75, 0.85, 1.0);
+    return { axles: [-2.1, 2.05], r: 0.4, x: 0.92, beacons: [[-0.7, 2.82, -1.0, 0], [0.7, 2.82, -1.0, 1], [-0.95, 2.9, 3.0, 1], [0.95, 2.9, 3.0, 0]], rgb: 'blue' };
+  },
+  police(k) {
+    const w = '#dfe5ea';
+    profile(k, 'paint', [[-2.56, 0.4], [-2.6, 1.9], [-2.4, 1.98], [1.15, 1.98], [1.92, 1.28], [2.5, 1.1], [2.6, 0.85], [2.58, 0.4]], 1.92, w, 0.13);
+    profile(k, 'glass', [[-2.35, 1.25], [-2.35, 1.82], [1.1, 1.82], [1.7, 1.25]], 1.95, '#ffffff', 0.03);
+    for (const z of [1.25, 0.05, -0.75]) both((s) => k.box('paint', s * 0.975, 1.22, z, 0.03, 0.64, 0.13, w));
+    k.quad('glass', [0.82, 1.34, -1.93], [-0.82, 1.34, -1.93], [-0.76, 1.9, -1.3], [0.76, 1.9, -1.3], '#ffffff');
+    sideBox(k, 'paint', 0.968, 0.68, 0, 0.44, 4.85, '#1463b8');
+    sideBox(k, 'paint', 0.971, 1.12, 0, 0.08, 4.85, '#e3ff4d');
+    sideSign(k, 'police', 0.5, 0.72, 2.5, 0.35, 0.986);
+    k.quad('sign', [0.6, 1.03, -2.56], [-0.6, 1.03, -2.56], [-0.6, 1.2, -2.18], [0.6, 1.2, -2.18], '#ffffff', SIGNS.police);
+    k.box('paint', 0, 1.97, -0.4, 1.4, 0.08, 0.34, '#22303c');
+    lights(k, 2.59, 2.6, 0.72, 0.72, 1.0);
+    return { axles: [-1.62, 1.6], r: 0.36, x: 0.84, beacons: [[-0.5, 2.05, -0.4, 0], [0.5, 2.05, -0.4, 1]], rgb: 'blue' };
+  }
+};
 
-    g.add(body, stripe, wind);
-    addBeacon(-0.85, 2.98, -3.2, 0x38bdf8, beaconsA);
-    addBeacon(0.85, 2.98, -3.2, 0x2563eb, beaconsB);
-    addBeacon(0, 2.98, 3.3, 0x38bdf8, beaconsB);
+const models = new Map();
+function model(type, color) {
+  const key = type === 'car' || type === 'truck' ? `${type}_${color}` : type;
+  if (models.has(key)) return models.get(key);
+  signs();
+  const k = new Kit();
+  const info = BUILD[type](k, color);
+  const wheel = new Kit();
+  wheel.at(0, 0, 0, new THREE.Matrix4().makeRotationZ(Math.PI / 2), () => {
+    both((s) => {
+      const y = s * info.x - 0.13;
+      wheel.cyl('m', 0, y, 0, info.r, info.r, 0.26, '#1d2024', 18);
+      wheel.cyl('m', 0, y - 0.012, 0, info.r * 0.62, info.r * 0.62, 0.284, '#c3ccd4', 14);
+      for (let i = 0; i < 5; i++) wheel.box('m', Math.cos(i * 1.257) * info.r * 0.36, y - 0.02, Math.sin(i * 1.257) * info.r * 0.36, 0.09, 0.3, 0.09, '#4d5964', { bottom: true });
+    });
+  });
+  const m = { info, parts: ['paint', 'glass', 'sign', 'front', 'rear'].map((n) => [n, k.geometry(n)]).filter(([, g]) => g), wheel: wheel.geometry('m') };
+  models.set(key, m);
+  return m;
+}
 
-    addWheel(-1.18, -2.4, 0.5);
-    addWheel(1.18, -2.4, 0.5);
-    addWheel(-1.18, 2.2, 0.5);
-    addWheel(1.18, 2.2, 0.5);
-  } else if (vehicle.type === 'garbage') {
-    // AWM Münster Garbage Truck with orange-white body, rear compactor & flashing ORANGE beacons!
-    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+const beaconGeo = new THREE.CylinderGeometry(0.15, 0.17, 0.2, 10).translate(0, 0.1, 0);
+const MATS = { paint, glass, front: lampFront, rear: lampRear };
 
-    const cab = new THREE.Mesh(createRoundedBoxGeometry(2.36, 2.12, 2.02, 0.18, 3), orangeMat);
-    cab.position.set(0, 1.6, -2.6);
-    cab.castShadow = true;
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.95, 0.1), glassMat);
-    wind.position.set(0, 1.98, -3.62);
-
-    const compactor = new THREE.Mesh(createRoundedBoxGeometry(2.44, 2.36, 4.42, 0.15, 3), whiteMat);
-    compactor.position.set(0, 1.82, 0.65);
-    compactor.castShadow = true;
-    const stripeO = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.58, 4.44), orangeMat);
-    stripeO.position.set(0, 1.5, 0.65);
-
-    const hopper = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.65, 1.4), orangeMat);
-    hopper.position.set(0, 1.4, 3.35);
-    hopper.rotation.x = 0.25;
-
-    g.add(cab, wind, compactor, stripeO, hopper);
-    addBeacon(-0.7, 2.76, -2.8, 0xfb923c, beaconsA);
-    addBeacon(0.7, 2.76, -2.8, 0xf97316, beaconsB);
-    addBeacon(0, 3.1, 2.6, 0xfb923c, beaconsA);
-
-    addWheel(-1.14, -2.55, 0.48);
-    addWheel(1.14, -2.55, 0.48);
-    addWheel(-1.14, 1.2, 0.48);
-    addWheel(1.14, 1.2, 0.48);
-    addWheel(-1.14, 2.45, 0.48);
-    addWheel(1.14, 2.45, 0.48);
-  } else if (vehicle.type === 'truck') {
-    const cabCol = parseInt(vehicle.color.replace('#', ''), 16);
-    const cabMat = new THREE.MeshStandardMaterial({ color: cabCol, roughness: 0.35 });
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
-
-    const cab = new THREE.Mesh(createRoundedBoxGeometry(2.36, 2.16, 2.12, 0.18, 3), cabMat);
-    cab.position.set(0, 1.62, -2.7);
-    cab.castShadow = true;
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.95, 0.1), glassMat);
-    wind.position.set(0, 2.0, -3.76);
-    const cargo = new THREE.Mesh(createRoundedBoxGeometry(2.48, 2.66, 5.62, 0.12, 2), boxMat);
-    cargo.position.set(0, 1.98, 1.2);
-    cargo.castShadow = true;
-    g.add(cab, wind, cargo);
-
-    addWheel(-1.15, -2.6, 0.48);
-    addWheel(1.15, -2.6, 0.48);
-    addWheel(-1.15, 1.5, 0.48);
-    addWheel(1.15, 1.5, 0.48);
-    addWheel(-1.15, 2.8, 0.48);
-    addWheel(1.15, 2.8, 0.48);
-  } else {
-    // Oncoming Stadtwerke Münster Bus!
-    const swBlue = new THREE.MeshStandardMaterial({ color: 0x005ca9, roughness: 0.28, metalness: 0.18 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35 });
-    const lower = new THREE.Mesh(createRoundedBoxGeometry(2.52, 1.22, 8.85, 0.16, 3), swBlue);
-    lower.position.set(0, 1.06, 0);
-    lower.castShadow = true;
-    const upper = new THREE.Mesh(createRoundedBoxGeometry(2.48, 1.22, 8.75, 0.14, 3), darkMat);
-    upper.position.set(0, 2.24, 0);
-    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.98, 7.8), glassMat);
-    sideGlass.position.set(0, 2.24, 0);
-    const roof = new THREE.Mesh(createRoundedBoxGeometry(2.42, 0.28, 8.65, 0.12, 3), whiteMat);
-    roof.position.set(0, 2.94, 0);
-    const led = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.24, 0.08), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    led.position.set(0, 2.72, -4.4);
-    g.add(lower, upper, sideGlass, roof, led);
-
-    addWheel(-1.22, -2.7, 0.5);
-    addWheel(1.22, -2.7, 0.5);
-    addWheel(-1.22, 2.6, 0.5);
-    addWheel(1.22, 2.6, 0.5);
+export class Vehicle3D {
+  constructor(v, glowMap) {
+    const { info, parts, wheel } = model(v.type, v.color);
+    this.info = info;
+    this.type = v.type;
+    this.root = new THREE.Group();
+    for (const [name, geo] of parts) {
+      const m = new THREE.Mesh(geo, name === 'sign' ? signs() : MATS[name]);
+      m.castShadow = name === 'paint';
+      this.root.add(m);
+    }
+    this.wheels = info.axles.map((z) => {
+      const w = new THREE.Mesh(wheel, rubber);
+      w.position.set(0, info.r, z);
+      this.root.add(w);
+      return w;
+    });
+    this.beacons = (info.beacons || []).map(([x, y, z, k]) => {
+      const b = new THREE.Mesh(beaconGeo, beaconOff[info.rgb]);
+      b.position.set(x, y, z);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, color: info.rgb === 'blue' ? '#3f9bff' : '#ff9a20', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      halo.scale.setScalar(2.6);
+      halo.position.y = 0.12;
+      b.add(halo);
+      this.root.add(b);
+      return { b, halo, k };
+    });
+    // Head lights shine on the road in the evening
+    this.pool = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 13).rotateX(-Math.PI / 2), poolMaterial(glowMap));
+    this.pool.position.set(0, 0.05, -VEHICLE_LENGTH[v.type] / 2 - 5.6);
+    this.root.add(this.pool);
   }
 
-  return { group: g, wheels, beaconsA, beaconsB };
+  update(v, time, night) {
+    for (const w of this.wheels) w.rotation.x = -v.odo / this.info.r;
+    const flash = Math.floor(time * 5.5) % 2;
+    for (const { b, halo, k } of this.beacons) {
+      b.material = (flash === k ? beaconOn : beaconOff)[this.info.rgb];
+      halo.visible = flash === k;
+    }
+    this.pool.visible = night;
+  }
+
+  dispose() {
+    this.root.removeFromParent();
+    for (const { halo } of this.beacons) halo.material.dispose();
+    this.pool.geometry.dispose();
+  }
+}
+
+let pool = null;
+export function poolMaterial(map) {
+  pool ??= new THREE.MeshBasicMaterial({ map, color: '#ffe3a0', transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  return pool;
 }

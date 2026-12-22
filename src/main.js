@@ -1,674 +1,854 @@
-import { BUS_TYPES, ROUTES } from './routes.js';
+import { ROUTES } from './routes.js';
+import { breakActive, currentTrip, getBus, getRoute, nextStop, state } from './state.js';
 import {
-  STOP_DISTANCE_M,
-  getActiveStopKey,
-  getCurrentRoute,
-  getNextStopName,
-  getWaitingCountForKey,
-  isNearStop,
-  resetStopWaiting,
-  spawnDoorActor,
-  state,
-  takeWaitingPassengerForKey
-} from './state.js';
+  blinkers, breakProgress, getHint, onSimEvent, pressDoors, resetTrip, setBrake, setGas, startTurnaround, step
+} from './sim.js';
+import { activeSiren, resetTraffic, updateTraffic } from './traffic.js';
 import { audio } from './audio.js';
-import { DepotRenderer } from './depotView.js';
+import { LIVERIES, liveryById, paintBusSide } from './liveries.js';
+import { addStar, isUnlocked, progress, save } from './progress.js';
+import { fillIcons, ICONS } from './icons.js';
+import { confetti, flyStar, resizeFx, setIris, stepFx } from './fx.js';
+import { clamp } from './rng.js';
+import { drawBusPicture } from './bus2d.js';
+import { DepotView } from './depotView.js';
 import { Renderer2D } from './renderer2d.js';
-import { Renderer3D } from './renderer3d.js';
-import { getRealTrack, getRealTrackStopStatus } from './realTrack.js';
 import { renderMinimap } from './minimap.js';
-import { updateTraffic } from './traffic.js';
 
-// DOM refs
-const modeBtns = document.querySelectorAll('.mode-btn');
-const trackChips = document.querySelectorAll('.cam-chip[data-track]');
-const minimapCanvas = document.getElementById('minimapCanvas');
-const camSwitchBar = document.getElementById('camSwitchBar');
-const camChips = document.querySelectorAll('.cam-chip[data-cam]');
-const btnLookRight = document.getElementById('btnLookRight');
-const viewDepot = document.getElementById('viewDepot');
-const viewDrive = document.getElementById('viewDrive');
-const canvas2d = document.getElementById('canvas2d');
-const container3d = document.getElementById('container3d');
-const depotCanvas = document.getElementById('depotCanvas');
-const depotStatusPill = document.getElementById('depotStatusPill');
-const routeGrid = document.getElementById('routeGrid');
-const busCards = document.querySelectorAll('.bus-card');
+const $ = (id) => document.getElementById(id);
+const all = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-const hudLineNum = document.getElementById('hudLineNum');
-const hudDest = document.getElementById('hudDest');
-const hudNextStop = document.getElementById('hudNextStop');
-const hudPassengers = document.getElementById('hudPassengers');
-const hudBattery = document.getElementById('hudBattery');
-const hudStopLamp = document.getElementById('hudStopLamp');
-const announceToast = document.getElementById('announceToast');
-const speedNum = document.getElementById('speedNum');
+/**
+ * Buttons for small hands. Browsers only report a "click" while a single finger is on the screen,
+ * so with one hand on GAS (or a thumb on the edge) nothing else would react. That is why every finger counts here.
+ * instant: react when the finger goes down, not when it leaves.
+ */
+function onTap(el, action, instant = false) {
+  let touched = -1e9;
+  const run = (e) => {
+    touched = e.timeStamp;
+    if (e.cancelable) e.preventDefault(); // no additional click, which might hit another button by now
+    action();
+  };
+  el.addEventListener('touchstart', (e) => {
+    el.classList.add('down');
+    if (instant && e.targetTouches.length === 1) run(e);
+  }, { passive: false });
+  el.addEventListener('touchend', (e) => {
+    if (e.targetTouches.length) return;
+    el.classList.remove('down');
+    if (instant) return;
+    const { clientX: x, clientY: y } = e.changedTouches[0];
+    const r = el.getBoundingClientRect();
+    if (x > r.left - 30 && x < r.right + 30 && y > r.top - 30 && y < r.bottom + 30) run(e);
+  });
+  el.addEventListener('touchcancel', () => el.classList.remove('down'));
+  el.addEventListener('click', (e) => { // mouse, keyboard, screen reader
+    if (e.timeStamp - touched > 700) action();
+  });
+}
+const pick = (list) => list[(Math.random() * list.length) | 0];
 
-const btnDepotWash = document.getElementById('btnDepotWash');
-const btnDepotCharge = document.getElementById('btnDepotCharge');
-const btnDepotHonk = document.getElementById('btnDepotHonk');
-const btnGo2D = document.getElementById('btnGo2D');
-const btnGo3D = document.getElementById('btnGo3D');
+fillIcons();
 
-const btnBrake = document.getElementById('btnBrake');
-const btnGas = document.getElementById('btnGas');
-const btnDoors = document.getElementById('btnDoors');
-const btnHonk = document.getElementById('btnHonk');
-const btnBlinker = document.getElementById('btnBlinker');
-const btnLight = document.getElementById('btnLight');
-const btnNight = document.getElementById('btnNight');
-const btnRain = document.getElementById('btnRain');
-const btnAnnounce = document.getElementById('btnAnnounce');
-const btnTurnaround = document.getElementById('btnTurnaround');
-const breakBanner = document.getElementById('breakBanner');
-const steerCluster = document.getElementById('steerCluster');
-const btnSteerLeft = document.getElementById('btnSteerLeft');
-const btnSteerRight = document.getElementById('btnSteerRight');
-const wheelVisual = document.getElementById('wheelVisual');
-const wheelSvg = wheelVisual.querySelector('.wheel-svg');
+// ================================================================ saved choices
 
-// Renderers
-const depotRenderer = new DepotRenderer(depotCanvas);
-const renderer2d = new Renderer2D(canvas2d);
+state.busType = progress.busType;
+state.routeIdx = Math.max(0, ROUTES.findIndex((r) => r.id === progress.lineId));
+state.livery = isUnlocked(liveryById(progress.livery)) ? progress.livery : 'ms';
+state.trackMode = progress.trackMode;
+state.assist = progress.assist;
+state.night = Boolean(getRoute().isNightRoute);
+audio.soundOn = progress.sound;
+audio.voiceOn = progress.voice;
+applyTempo();
+
+function applyTempo() {
+  state.maxSpeedMs = (progress.slow ? 30 : 50) / 3.6;
+}
+
+let view = progress.view; // '2d' | '3d', used by the big start button
+let tripIsNew = true; // line or track was changed: begin at the first stop
+
+// ================================================================ views
+
+const depotView = new DepotView($('depotCanvas'));
+const renderer2d = new Renderer2D($('canvas2d'));
 let renderer3d = null;
+let loading3d = null;
 
-function ensure3D() {
-  if (!renderer3d) {
-    renderer3d = new Renderer3D(container3d);
-  }
-  return renderer3d;
+/** three.js is big, so it is only loaded once somebody wants to see 3D. */
+function load3d() {
+  loading3d ??= import('./renderer3d.js')
+    .then(({ Renderer3D }) => {
+      renderer3d = new Renderer3D($('container3d'));
+      return renderer3d;
+    })
+    .catch((err) => {
+      console.error('3D view not available:', err);
+      loading3d = null;
+      return null;
+    });
+  return loading3d;
 }
 
-// Toast + optional German voice helper (so 4-year-old hears every notice!)
-let toastTimer = null;
-function showToast(msg, speakIt = true, withChime = false) {
-  announceToast.textContent = msg;
-  announceToast.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => announceToast.classList.remove('show'), 2900);
-  if (speakIt) {
-    audio.speak(msg, withChime);
+const iris = { from: 0, to: 0, t: 1, dur: 0.35 };
+const irisTo = (to) => new Promise((done) => Object.assign(iris, { from: iris.to, to, t: 0, done }));
+let switching = false;
+
+async function setMode(mode) {
+  if (switching || mode === state.mode) return;
+  switching = true;
+  releaseInputs();
+  await irisTo(1);
+  if (mode === '3d' && !(await load3d())) {
+    mode = '2d';
+    toast('Auf diesem Gerät gibt es nur die 2D-Fahrt.');
   }
-}
-
-// Build route buttons in depot
-ROUTES.forEach((route, idx) => {
-  const btn = document.createElement('button');
-  btn.className = 'route-pill' + (idx === state.routeIdx ? ' selected' : '');
-  btn.style.background = route.color;
-  btn.innerHTML = `<span>${route.num}</span><small>${route.shortDest}</small>`;
-  btn.addEventListener('click', () => {
-    state.routeIdx = idx;
-    state.distanceM = 0;
-    state.lastStopSegment = -1;
-    state.lastAutoAnnouncedKey = '';
-    resetStopWaiting();
-    if (route.isNightRoute) {
-      state.night = true;
-      state.light = true;
-      syncCockpitButtons();
-    }
-    document.querySelectorAll('.route-pill').forEach((p) => p.classList.remove('selected'));
-    btn.classList.add('selected');
-    audio.switchClick();
-    updateUI();
-  });
-  routeGrid.appendChild(btn);
-});
-
-// Bus type cards
-busCards.forEach((card) => {
-  card.addEventListener('click', () => {
-    state.busType = card.dataset.bus;
-    busCards.forEach((c) => c.classList.remove('selected'));
-    card.classList.add('selected');
-    audio.switchClick();
-    updateUI();
-  });
-});
-
-// Mode switching (Depot <-> 2D <-> 3D seamlessly!)
-function setMode(mode) {
+  const fromDepot = state.mode === 'depot';
   state.mode = mode;
-  modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
-  camSwitchBar.classList.toggle('hidden', mode !== '3d');
-  steerCluster.classList.toggle('hidden', mode !== '3d');
-  minimapCanvas.classList.toggle('hidden', mode === 'depot' || state.trackMode !== 'real');
-
-  if (mode === 'depot') {
-    viewDepot.classList.add('active');
-    viewDrive.classList.remove('active');
-    state.gas = false;
-    state.brake = false;
-    requestAnimationFrame(() => depotRenderer.resize());
-  } else {
-    viewDepot.classList.remove('active');
-    viewDrive.classList.add('active');
-    if (mode === '2d') {
-      canvas2d.classList.remove('hidden');
-      container3d.classList.add('hidden');
-      requestAnimationFrame(() => renderer2d.resize());
-    } else {
-      canvas2d.classList.add('hidden');
-      container3d.classList.remove('hidden');
-      const r3 = ensure3D();
-      requestAnimationFrame(() => r3.resize());
-    }
-    const route = getCurrentRoute();
-    showToast(`🚌 Linie ${route.num} (${mode.toUpperCase()}) – ${getNextStopName()}`);
-  }
-  audio.switchClick();
-  updateUI();
-}
-
-modeBtns.forEach((btn) => {
-  btn.addEventListener('click', () => setMode(btn.dataset.mode));
-});
-
-trackChips.forEach((chip) => {
-  chip.addEventListener('click', () => {
-    state.trackMode = chip.dataset.track;
-    trackChips.forEach((c) => c.classList.remove('active'));
-    chip.classList.add('active');
-    state.distanceM = 0;
-    state.busLaneX = 2.3;
-    state.busYaw = 0;
-    state.lastAutoAnnouncedKey = '';
-    state.turnaround.lastCompletedLap = 0;
-    resetStopWaiting();
-    minimapCanvas.classList.toggle('hidden', state.mode === 'depot' || state.trackMode !== 'real');
-    audio.switchClick();
-    updateUI();
-    if (state.mode !== 'depot') {
-      showToast(
-        state.trackMode === 'real'
-          ? `🗺️ Echte Münster-Strecke mit Kurven für Linie ${getCurrentRoute().num}!`
-          : `🛣️ Gerade Strecke für Linie ${getCurrentRoute().num}`
-      );
-    }
-  });
-});
-
-btnGo2D.addEventListener('click', () => setMode('2d'));
-btnGo3D.addEventListener('click', () => setMode('3d'));
-
-// 3D camera switch
-camChips.forEach((chip) => {
-  chip.addEventListener('click', () => {
-    state.cam3d = chip.dataset.cam;
-    if (state.cam3d !== 'cockpit') {
-      state.lookRight = false;
-      btnLookRight.classList.remove('active');
-    }
-    btnLookRight.classList.toggle('hidden', state.cam3d !== 'cockpit');
-    camChips.forEach((c) => c.classList.remove('active'));
-    chip.classList.add('active');
-    audio.switchClick();
-  });
-});
-
-btnLookRight.addEventListener('click', () => {
-  state.lookRight = !state.lookRight;
-  btnLookRight.classList.toggle('active', state.lookRight);
-  audio.switchClick();
-  showToast(state.lookRight ? '👉 Blick nach rechts zur Haltestelle & Tür' : '👀 Blick wieder nach vorn');
-});
-
-// Depot fun buttons
-btnDepotWash.addEventListener('click', () => {
-  state.washing = !state.washing;
-  if (state.washing) state.charging = false;
-  btnDepotWash.classList.toggle('active', state.washing);
-  btnDepotCharge.classList.remove('active');
-  if (state.washing) audio.doorHiss();
-});
-
-btnDepotCharge.addEventListener('click', () => {
-  state.charging = !state.charging;
-  if (state.charging) {
+  const driving = mode !== 'depot';
+  $('depot').classList.toggle('active', !driving);
+  $('drive').classList.toggle('active', driving);
+  $('canvas2d').classList.toggle('hidden', mode !== '2d');
+  $('container3d').classList.toggle('hidden', mode !== '3d');
+  $('wheel').classList.toggle('hidden', mode !== '3d');
+  $('btnCam').classList.toggle('hidden', mode !== '3d');
+  $('btnView').firstElementChild.innerHTML = mode === '3d' ? ICONS.picture : ICONS.cube;
+  if (driving) {
+    view = mode;
+    save({ view });
     state.washing = false;
-    if (state.batteryPct > 95) state.batteryPct = 45;
+    state.charging = false;
+    if (tripIsNew) {
+      tripIsNew = false;
+      resetTrip();
+      resetTraffic();
+    }
+    keepAwake();
+  } else {
+    save({});
   }
-  btnDepotCharge.classList.toggle('active', state.charging);
-  btnDepotWash.classList.remove('active');
-  if (state.charging) audio.switchClick();
-});
-
-btnDepotHonk.addEventListener('click', () => {
-  state.honkFlash = 20;
-  audio.honk();
-});
-
-// Cockpit controls (shared across 2D & 3D!)
-function bindHold(el, key) {
-  const down = (e) => {
-    e.preventDefault();
-    state[key] = true;
-    el.classList.add('pressed');
-  };
-  const up = (e) => {
-    e.preventDefault();
-    state[key] = false;
-    el.classList.remove('pressed');
-  };
-  el.addEventListener('pointerdown', down);
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointerleave', up);
-  el.addEventListener('pointercancel', up);
+  resize();
+  syncDepot();
+  syncDrive();
+  updateBand(true);
+  if (driving) (mode === '3d' ? renderer3d : renderer2d).snap?.();
+  switching = false;
+  await irisTo(0);
+  if (driving && fromDepot) {
+    toast(`Linie ${getRoute().num} fährt los!`, { say: `Linie ${getRoute().num} nach ${getRoute().shortDest.replace(/[↻↺/]/g, ' ')}. Gute Fahrt!` });
+  }
 }
-bindHold(btnGas, 'gas');
-bindHold(btnBrake, 'brake');
 
-// Interactive 3D Steering Wheel (both Left/Right pads AND drag-to-steer on the wheel!)
-let steerLeftHeld = false;
-let steerRightHeld = false;
-let dragSteer = null;
-
-function bindSteerPad(el, isLeft) {
-  const down = (e) => {
-    e.preventDefault();
-    if (isLeft) steerLeftHeld = true;
-    else steerRightHeld = true;
-    el.classList.add('pressed');
-  };
-  const up = (e) => {
-    e.preventDefault();
-    if (isLeft) steerLeftHeld = false;
-    else steerRightHeld = false;
-    el.classList.remove('pressed');
-  };
-  el.addEventListener('pointerdown', down);
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointerleave', up);
-  el.addEventListener('pointercancel', up);
+function resize() {
+  resizeFx();
+  depotView.resize();
+  const inset = $('cockpit').offsetHeight;
+  renderer2d.resize(inset);
+  renderer3d?.resize(inset);
 }
-bindSteerPad(btnSteerLeft, true);
-bindSteerPad(btnSteerRight, false);
+window.addEventListener('resize', resize);
 
-wheelVisual.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  wheelVisual.setPointerCapture(e.pointerId);
-  dragSteer = { startX: e.clientX };
-});
-wheelVisual.addEventListener('pointermove', (e) => {
-  if (!dragSteer) return;
-  const dx = e.clientX - dragSteer.startX;
-  state.steerInput = Math.max(-1, Math.min(1, dx / 45));
-});
-const endDrag = () => {
-  dragSteer = null;
-  state.steerInput = 0;
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    wakeLock = await navigator.wakeLock?.request('screen');
+  } catch {
+    wakeLock = null; // not allowed (e.g. battery saver): the tablet may dim, nothing else changes
+  }
+}
+
+// ================================================================ messages
+
+let toastTimer = 0;
+function toast(text, { say = text, priority = 1, seconds = 3 } = {}) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), seconds * 1000);
+  if (say) audio.say(say, priority);
+}
+
+const PRAISE = ['Super gemacht!', 'Toll gefahren!', 'Klasse!', 'Prima!', 'Das war spitze!', 'Du bist ein toller Busfahrer!', 'Wunderbar!'];
+const NUMBERS = ['Niemand', 'Ein Fahrgast', 'Zwei Fahrgäste', 'Drei Fahrgäste', 'Vier Fahrgäste'];
+
+let doorLessons = 0;
+let lastWaitHint = -99;
+
+const EVENTS = {
+  arrived(stop) {
+    if (stop.isTerminus) {
+      toast(`Endhaltestelle ${stop.name}`, { say: `Endhaltestelle ${stop.name}. Alle bitte aussteigen!`, priority: 2, seconds: 4 });
+    } else {
+      const lesson = doorLessons < 2 ? ' Mach die Türen auf!' : '';
+      toast(stop.name, { say: `${stop.name}.${lesson}` });
+    }
+  },
+  announce(stop) {
+    audio.gong();
+    setTimeout(() => {
+      toast(`Nächster Halt: ${stop.name}`, { say: stop.isTerminus ? `Nächster Halt: ${stop.name}. Endhaltestelle.` : undefined });
+    }, 450);
+  },
+  stopRequest() {
+    audio.stopBell();
+    syncDrive();
+  },
+  standstill() {
+    audio.brakeHiss();
+  },
+  doorsOpen() {
+    doorLessons++;
+    audio.doors(true);
+    syncDrive();
+  },
+  doorsClose() {
+    audio.doors(false);
+    syncDrive();
+  },
+  doorsBlocked() {
+    audio.nope();
+    toast('Erst anhalten, dann Türen auf!');
+  },
+  doorsWait() {
+    waitForPeople();
+  },
+  gasBlocked(reason) {
+    if (reason === 'boarding') waitForPeople();
+    else {
+      audio.nope();
+      toast('Die Leute warten! Mach die Türen auf.');
+      hint.since = -9;
+    }
+  },
+  boarded(n) {
+    audio.passenger(n);
+    syncDrive();
+  },
+  served({ boarded, stop }) {
+    const praise = pick(PRAISE);
+    if (stop.isTerminus) toast('Angekommen!', { say: `Geschafft! ${praise}`, priority: 2 });
+    else toast(praise, { say: boarded ? `${NUMBERS[boarded] || `${boarded} Fahrgäste`}. ${praise}` : praise, priority: 2 });
+    if (stop.isTerminus) {
+      audio.fanfare();
+      confetti(160);
+    }
+    giveStar();
+    syncDrive();
+  },
+  departed() {
+    syncDrive();
+    updateBand();
+  },
+  missed(stop) {
+    toast(`Ups! Da war ${stop.name}.`, { say: 'Ups! Da war eine Haltestelle. Macht nichts, wir fahren weiter.' });
+    updateBand();
+  },
+  lightRed(group) {
+    toast(group.say, { priority: 2, seconds: 4 });
+    if (group.kind === 'ducks') setTimeout(() => audio.quack(), 2600);
+  },
+  lightGreen() {
+    audio.pop();
+    toast('Grün! Weiterfahren!', { say: state.gas ? '' : 'Grün! Du darfst fahren.' });
+  },
+  break({ phase, kind }) {
+    const pee = kind === 'pee';
+    if (phase === 'out') toast('Pause für den Busfahrer!', { say: pee ? 'Der Busfahrer muss mal Pipi!' : 'Der Busfahrer macht eine Kakaopause!', priority: 2 });
+    if (phase === 'break') {
+      if (pee) audio.toiletFlush();
+      else audio.slurp();
+      if (!pee) audio.say('Mmmh, lecker!', 2);
+    }
+    if (phase === 'return') toast('Der Busfahrer kommt zurück.');
+    if (phase === 'turn') toast('Jetzt wenden wir!', { priority: 2 });
+    if (phase === 'none') toast(`Zurück nach ${currentTrip().stops.at(-1).name}`, { say: 'Und jetzt fahren wir wieder zurück!' });
+    syncDrive();
+  },
+  turned() {
+    resetTraffic();
+    updateBand(true);
+    if (state.mode === '3d') renderer3d.snap();
+  }
 };
-wheelVisual.addEventListener('pointerup', endDrag);
-wheelVisual.addEventListener('pointercancel', endDrag);
+onSimEvent((type, data) => EVENTS[type]?.(data));
 
-// Keyboard support for PC testing
-window.addEventListener('keydown', (e) => {
-  if (state.mode === 'depot') return;
-  if (e.code === 'ArrowUp' || e.code === 'Space' || e.code === 'KeyW') state.gas = true;
-  if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = true;
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA') steerLeftHeld = true;
-  if (e.code === 'ArrowRight' || e.code === 'KeyD') steerRightHeld = true;
-  if (e.code === 'KeyH') triggerHonk();
-  if (e.code === 'KeyT') toggleDoors();
-});
-window.addEventListener('keyup', (e) => {
-  if (e.code === 'ArrowUp' || e.code === 'Space' || e.code === 'KeyW') state.gas = false;
-  if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = false;
-  if (e.code === 'ArrowLeft' || e.code === 'KeyA') steerLeftHeld = false;
-  if (e.code === 'ArrowRight' || e.code === 'KeyD') steerRightHeld = false;
+function waitForPeople() {
+  if (state.time - lastWaitHint < 4) return;
+  lastWaitHint = state.time;
+  toast('Moment, es steigen noch Leute ein!');
+}
+
+// ================================================================ stars and gifts
+
+const STARS_PER_ROW = 5;
+let rowFull = false;
+
+function drawStars(newOne = false) {
+  const full = rowFull ? STARS_PER_ROW : progress.stars % STARS_PER_ROW;
+  $('starTray').innerHTML = Array.from({ length: STARS_PER_ROW }, (_, i) =>
+    `<i class="${i < full ? 'full' : ''} ${newOne && i === full - 1 ? 'new' : ''}">${ICONS.star}</i>`).join('');
+}
+
+function giveStar() {
+  const unlocked = addStar();
+  const slot = (progress.stars - 1) % STARS_PER_ROW;
+  audio.star();
+  flyStar($('starTray').children[slot], () => {
+    rowFull = slot === STARS_PER_ROW - 1;
+    drawStars(true);
+    audio.pop();
+    if (!rowFull) return;
+    if (unlocked) openGift(unlocked);
+    else {
+      audio.fanfare();
+      confetti(120);
+      audio.say('Fünf Sterne! Super!', 2);
+    }
+    setTimeout(() => {
+      rowFull = false;
+      drawStars();
+    }, 3500);
+  });
+}
+
+function openGift(livery) {
+  const gift = $('gift');
+  gift.classList.remove('hidden', 'open');
+  releaseInputs();
+  audio.say('Ein Geschenk für dich!', 2);
+  setTimeout(() => {
+    gift.classList.add('open');
+    chooseLivery(livery.id);
+    $('giftName').textContent = livery.name;
+    drawBusPicture($('giftCanvas'), { type: state.busType, livery: livery.id, line: getRoute() });
+    audio.fanfare();
+    confetti(180);
+    audio.say(`Hurra! Der ${livery.name}!`, 2);
+  }, 1500);
+  setTimeout(() => gift.classList.add('hidden'), 5600);
+}
+onTap($('gift'), () => {
+  if ($('gift').classList.contains('open')) $('gift').classList.add('hidden');
 });
 
-function toggleDoors() {
-  if (state.speedMs > 1.2) {
-    showToast('🛑 Erst anhalten, dann Türen öffnen!');
-    audio.errorBeep();
+// ================================================================ depot
+
+for (const [idx, route] of ROUTES.entries()) {
+  const btn = document.createElement('button');
+  btn.className = 'line-btn';
+  btn.style.background = route.color;
+  btn.textContent = route.num;
+  btn.setAttribute('aria-label', `Linie ${route.num}: ${route.name}`);
+  onTap(btn, () => {
+    if (idx !== state.routeIdx) tripIsNew = true;
+    state.routeIdx = idx;
+    state.night = Boolean(route.isNightRoute);
+    save({ lineId: route.id });
+    audio.pop();
+    audio.say(route.isNightRoute ? 'Der Nachtbus!' : `Linie ${route.num}. ${route.isRing ? 'Die Ringlinie.' : route.shortDest.replace('/', ' und ')}`);
+    syncDepot();
+  });
+  $('linePicker').append(btn);
+}
+
+for (const card of all('.bus-card')) {
+  onTap(card, () => {
+    state.busType = card.dataset.bus;
+    save({ busType: state.busType });
+    if (state.aboard.length > getBus().seats) state.aboard.length = getBus().seats;
+    audio.pop();
+    audio.say({ ebus: 'Der leise Elektrobus!', gelenk: 'Der lange Gelenkbus!', solo: 'Der Solobus!' }[state.busType]);
+    depotView.arrive();
+    syncDepot();
+  });
+}
+
+for (const livery of LIVERIES) {
+  const btn = document.createElement('button');
+  btn.className = 'paint-btn';
+  btn.dataset.livery = livery.id;
+  btn.setAttribute('aria-label', livery.name);
+  btn.innerHTML = `<canvas width="260" height="130"></canvas><div class="gift-mark"><i>${ICONS.gift}</i><span>${livery.stars}<i>${ICONS.star}</i></span></div>`;
+  const g = btn.firstElementChild.getContext('2d');
+  g.scale(0.95, 0.95);
+  g.translate(-150, -125);
+  paintBusSide(g, livery, 800, 268, { electric: true });
+  onTap(btn, () => {
+    if (!isUnlocked(livery)) {
+      audio.nope();
+      audio.say(`Noch ein Geschenk! Dafür brauchst du ${livery.stars} Sterne.`);
+      return;
+    }
+    chooseLivery(livery.id);
+    audio.bubbles();
+    audio.say(`${livery.name}!`);
+  });
+  $('paintPicker').append(btn);
+}
+
+function chooseLivery(id) {
+  state.livery = id;
+  save({ livery: id });
+  syncDepot();
+}
+
+function syncDepot() {
+  all('.line-btn').forEach((b, i) => b.classList.toggle('selected', i === state.routeIdx));
+  all('.paint-btn').forEach((b) => {
+    b.classList.toggle('selected', b.dataset.livery === state.livery);
+    b.lastElementChild.classList.toggle('hidden', isUnlocked(liveryById(b.dataset.livery)));
+  });
+  all('#trackSwitch button').forEach((b) => b.classList.toggle('selected', b.dataset.track === state.trackMode));
+  all('#viewSwitch button').forEach((b) => b.classList.toggle('selected', b.dataset.view === view));
+  $('depotStars').lastElementChild.textContent = progress.stars;
+  $('btnWash').classList.toggle('on', state.washing);
+  $('btnCharge').classList.toggle('on', state.charging);
+  $('btnCharge').classList.toggle('hidden', !getBus().isElectric);
+  for (const card of all('.bus-card')) {
+    card.classList.toggle('selected', card.dataset.bus === state.busType);
+    if (state.mode === 'depot') drawBusPicture(card.firstElementChild, { type: card.dataset.bus, livery: state.livery, line: getRoute() });
+  }
+}
+
+function chooseTrack(mode) {
+  if (mode === state.trackMode) return;
+  state.trackMode = mode;
+  save({ trackMode: mode });
+  tripIsNew = true;
+  if (state.mode !== 'depot') {
+    tripIsNew = false;
+    resetTrip();
+    resetTraffic();
+    updateBand(true);
+    if (state.mode === '3d') renderer3d.snap();
+  }
+  syncDepot();
+  syncDrive();
+}
+
+all('#trackSwitch button').forEach((b) => onTap(b, () => {
+  chooseTrack(b.dataset.track);
+  audio.pop();
+  audio.say(b.dataset.track === 'real' ? 'Mit Kurven!' : 'Immer geradeaus!');
+}));
+all('#viewSwitch button').forEach((b) => onTap(b, () => {
+  view = b.dataset.view;
+  save({ view });
+  audio.pop();
+  if (view === '3d') load3d();
+  syncDepot();
+}));
+onTap($('btnGo'), () => {
+  audio.star();
+  setMode(view);
+});
+onTap($('btnWash'), () => {
+  state.washing = !state.washing;
+  state.charging = false;
+  if (state.washing) {
+    audio.bubbles();
+    audio.say('Blubb blubb! Der Bus wird sauber.');
+  } else audio.click();
+  syncDepot();
+});
+onTap($('btnCharge'), () => {
+  state.charging = !state.charging;
+  state.washing = false;
+  if (state.charging) {
+    if (state.batteryPct > 95) state.batteryPct = 40;
+    audio.zap();
+    audio.say('Der Bus tankt Strom!');
+  } else audio.click();
+  syncDepot();
+});
+onTap($('btnDepotHorn'), honk, true);
+
+// ================================================================ driving controls
+
+/** Small fingers slide around: whatever goes down on an element stays with it. */
+function capture(el, e) {
+  try {
+    el.setPointerCapture(e.pointerId);
+  } catch {
+    // The finger is already gone again.
+  }
+}
+
+const fingers = new Map(); // pedal -> fingers on it. It is released when the last one leaves.
+function bindHold(el, set) {
+  const down = new Set();
+  fingers.set(el, down);
+  const up = (e) => {
+    down.delete(e.pointerId);
+    if (down.size) return;
+    set(false);
+    el.classList.remove('pressed');
+  };
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.ensure();
+    capture(el, e);
+    down.add(e.pointerId);
+    el.classList.add('pressed');
+    set(true);
+  });
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+}
+bindHold($('btnGas'), setGas);
+bindHold($('btnBrake'), setBrake);
+
+const keys = { left: false, right: false };
+let drag = null;
+$('wheel').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  capture($('wheel'), e);
+  drag = { id: e.pointerId, x: e.clientX, now: 0 };
+});
+$('wheel').addEventListener('pointermove', (e) => {
+  if (drag?.id === e.pointerId) drag.now = clamp((e.clientX - drag.x) / 55, -1, 1);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  $('wheel').addEventListener(type, (e) => { if (drag?.id === e.pointerId) drag = null; });
+}
+
+function releaseInputs() {
+  setGas(false);
+  setBrake(false);
+  drag = null;
+  keys.left = false;
+  keys.right = false;
+  fingers.forEach((down) => down.clear());
+  all('.pedal').forEach((p) => p.classList.remove('pressed'));
+}
+
+function honk() {
+  state.honkFlash = 34;
+  audio.honk();
+}
+
+const toggles = { btnBlinker: 'blinker', btnLight: 'light', btnNight: 'night', btnRain: 'rain' };
+for (const [id, key] of Object.entries(toggles)) {
+  onTap($(id), () => {
+    state[key] = !state[key];
+    audio.click();
+    if (key === 'night') toast(state.night ? 'Gute Nacht, Münster!' : 'Guten Morgen!');
+    if (key === 'rain') toast(state.rain ? 'Es regnet! Scheibenwischer an.' : 'Der Regen ist vorbei.');
+    syncDrive();
+  }, true);
+}
+onTap($('btnHorn'), honk, true);
+onTap($('btnDoors'), pressDoors, true);
+onTap($('btnTurn'), startTurnaround, true);
+onTap($('btnAnnounce'), () => {
+  audio.gong();
+  const stop = nextStop();
+  toast(`Linie ${getRoute().num} · ${state.halted ? '' : 'Nächster Halt: '}${stop.name}`, {
+    say: `Linie ${getRoute().num}. ${state.halted ? 'Haltestelle' : 'Nächster Halt:'} ${stop.name}.`, priority: 2
+  });
+});
+onTap($('btnHome'), () => {
+  audio.click();
+  setMode('depot');
+});
+onTap($('btnView'), () => {
+  audio.click();
+  setMode(state.mode === '3d' ? '2d' : '3d');
+});
+const CAMS = ['chase', 'side', 'cockpit'];
+onTap($('btnCam'), () => {
+  state.cam3d = CAMS[(CAMS.indexOf(state.cam3d) + 1) % CAMS.length];
+  state.lookRight = false;
+  audio.click();
+  toast({ chase: 'Von hinten', side: 'Von der Seite', cockpit: 'Du bist der Busfahrer!' }[state.cam3d]);
+  syncDrive();
+});
+onTap($('btnLook'), () => {
+  state.lookRight = !state.lookRight;
+  audio.click();
+  syncDrive();
+});
+
+const KEYMAP = { ArrowUp: 'gas', KeyW: 'gas', Space: 'gas', ArrowDown: 'brake', KeyS: 'brake', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+function onKey(e, down) {
+  if (state.mode === 'depot' || e.repeat) return;
+  const key = KEYMAP[e.code];
+  if (key) e.preventDefault();
+  if (key === 'gas') setGas(down);
+  else if (key === 'brake') setBrake(down);
+  else if (key) keys[key] = down;
+  else if (down && e.code === 'KeyH') honk();
+  else if (down && e.code === 'KeyT') pressDoors();
+}
+window.addEventListener('keydown', (e) => onKey(e, true));
+window.addEventListener('keyup', (e) => onKey(e, false));
+window.addEventListener('blur', releaseInputs);
+document.addEventListener('visibilitychange', () => {
+  releaseInputs();
+  if (document.hidden) audio.pause();
+  else {
+    audio.resume();
+    if (state.mode !== 'depot') keepAwake();
+  }
+});
+// Tablets: no context menu, no pinch zoom, sound from the very first touch.
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+for (const type of ['pointerdown', 'pointerup', 'touchend']) document.addEventListener(type, () => audio.ensure(), { capture: true });
+
+// ================================================================ parents' corner (hold the gear)
+
+for (const btn of all('.gear')) {
+  let timer = 0;
+  const stop = () => {
+    clearTimeout(timer);
+    btn.classList.remove('holding');
+  };
+  btn.addEventListener('pointerdown', () => {
+    btn.classList.add('holding');
+    timer = setTimeout(() => {
+      stop();
+      releaseInputs();
+      syncParents();
+      $('parents').classList.remove('hidden');
+    }, 1100);
+  });
+  for (const t of ['pointerup', 'pointerleave', 'pointercancel']) btn.addEventListener(t, stop);
+}
+
+function syncParents() {
+  const on = { ...progress, real: state.trackMode === 'real', fullscreen: Boolean(document.fullscreenElement) };
+  all('.setting').forEach((b) => {
+    b.classList.toggle('on', Boolean(on[b.dataset.set]));
+    b.setAttribute('aria-pressed', String(Boolean(on[b.dataset.set])));
+  });
+}
+all('.setting').forEach((b) => b.addEventListener('click', async () => {
+  const key = b.dataset.set;
+  audio.click();
+  if (key === 'fullscreen') {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      b.querySelector('small').textContent = 'Geht hier nicht. Tipp: „Zum Home-Bildschirm“ hinzufügen.';
+    }
+  } else if (key === 'real') {
+    chooseTrack(state.trackMode === 'real' ? 'straight' : 'real');
+  } else {
+    save({ [key]: !progress[key] });
+    state.assist = progress.assist;
+    applyTempo();
+    audio.setSound(progress.sound);
+    audio.setVoice(progress.voice);
+  }
+  syncParents();
+}));
+$('btnCloseParents').addEventListener('click', () => $('parents').classList.add('hidden'));
+let resetArmed = 0;
+$('btnReset').addEventListener('click', () => {
+  if (performance.now() - resetArmed > 4000) {
+    resetArmed = performance.now();
+    $('btnReset').textContent = 'Wirklich alles löschen? Noch einmal tippen.';
     return;
   }
-  state.doorsOpen = !state.doorsOpen;
-  audio.doorHiss();
-  if (state.doorsOpen) {
-    const willAlight = state.stopRequested || state.passengers > 1;
-    if (willAlight) {
-      state.stopRequested = false;
-      spawnDoorActor('alight');
-    }
+  resetArmed = 0;
+  $('btnReset').textContent = 'Zurückgesetzt';
+  save({ stars: 0 });
+  chooseLivery('ms');
+  drawStars();
+});
 
-    if (isNearStop()) {
-      const stopName = getNextStopName();
-      const stopKey = getActiveStopKey();
-      const waitingNow = getWaitingCountForKey(stopKey);
+// ================================================================ display
 
-      if (waitingNow > 0) {
-        showToast(
-          willAlight
-            ? `👋 Halt ${stopName}. Erst aussteigen, dann einsteigen!`
-            : `👋 Halt ${stopName}. Alle bitte einsteigen!`
-        );
-        // Board ALL waiting passengers at this stop one by one – each vanishes from the stop as they walk in!
-        const startDelay = willAlight ? 850 : 180;
-        for (let bi = 0; bi < waitingNow; bi++) {
-          setTimeout(() => {
-            if (!state.doorsOpen) return;
-            const spec = takeWaitingPassengerForKey(stopKey);
-            if (spec) spawnDoorActor('board', spec);
-          }, startDelay + bi * 650);
-        }
-      } else {
-        showToast(`👋 Halt ${stopName}. Alle sind schon eingestiegen!`);
-      }
-    } else {
-      showToast('🚪 Türen offen.');
-    }
-  } else {
-    showToast('🚪 Türen schließen. Gute Fahrt!');
+function syncDrive() {
+  $('btnDoors').classList.toggle('open', state.doorsOpen);
+  for (const [id, key] of Object.entries(toggles)) $(id).classList.toggle('on', state[key]);
+  $('btnView').classList.toggle('hidden', false);
+  $('btnLook').classList.toggle('hidden', !(state.mode === '3d' && state.cam3d === 'cockpit'));
+  $('btnLook').classList.toggle('on', state.lookRight);
+  $('stopLamp').classList.toggle('lit', state.stopRequested);
+  $('paxNum').textContent = state.aboard.length;
+  $('batteryChip').classList.toggle('hidden', !getBus().isElectric);
+  $('minimap').classList.toggle('hidden', state.trackMode !== 'real');
+}
+
+const beads = new Map();
+const busBead = document.createElement('div');
+busBead.className = 'bead-bus';
+$('beads').append(busBead);
+const beadX = (idx) => 13 + (idx - (state.nextIdx - 1)) * 21;
+
+function updateBand(rebuild = false) {
+  const { stops } = currentTrip();
+  if (rebuild) {
+    beads.forEach((el) => el.remove());
+    beads.clear();
+    $('lineNum').textContent = getRoute().num;
+    $('lineNum').style.background = getRoute().color;
   }
-  syncCockpitButtons();
-  updateUI();
+  for (let i = state.nextIdx - 2; i <= state.nextIdx + 4; i++) {
+    if (!stops[i] || beads.has(i)) continue;
+    const el = document.createElement('div');
+    el.className = `bead${stops[i].isTerminus ? ' end' : ''}`;
+    el.textContent = 'H';
+    el.style.transition = 'left .6s ease';
+    $('beads').append(el);
+    beads.set(i, el);
+  }
+  beads.forEach((el, i) => {
+    if (i < state.nextIdx - 2 || i > state.nextIdx + 4) {
+      el.remove();
+      beads.delete(i);
+      return;
+    }
+    el.style.left = `${beadX(i)}%`;
+    el.classList.toggle('done', i < state.nextIdx || (i === state.nextIdx && state.halted && state.served));
+  });
+  const name = nextStop().name;
+  if ($('nextName').textContent !== name) $('nextName').textContent = name;
 }
 
-function triggerHonk() {
-  state.honkFlash = 20;
-  audio.honk();
-  showToast('📯 TUUUT!', false);
+function moveBusBead() {
+  const { stops } = currentTrip();
+  const from = state.nextIdx > 0 ? stops[state.nextIdx - 1].at : stops[0].at - 60;
+  const to = stops[state.nextIdx].at;
+  const p = clamp((state.tripM - from) / Math.max(1, to - from), 0, 1);
+  busBead.style.left = `${(beadX(state.nextIdx - 1) + p * 21).toFixed(1)}%`;
 }
 
-btnDoors.addEventListener('click', toggleDoors);
-btnHonk.addEventListener('click', triggerHonk);
-
-btnBlinker.addEventListener('click', () => {
-  state.blinker = !state.blinker;
-  audio.blinkerClick();
-  syncCockpitButtons();
-});
-
-btnLight.addEventListener('click', () => {
-  state.light = !state.light;
-  audio.switchClick();
-  syncCockpitButtons();
-});
-
-btnNight.addEventListener('click', () => {
-  state.night = !state.night;
-  if (state.night) state.light = true;
-  audio.switchClick();
-  showToast(state.night ? '🌙 Abendfahrt durch Münster' : '☀️ Sonniger Tag in Kinderhaus');
-  syncCockpitButtons();
-});
-
-btnRain.addEventListener('click', () => {
-  state.rain = !state.rain;
-  audio.switchClick();
-  showToast(state.rain ? '🌧️ Typisch Münster – Scheibenwischer an!' : '🌤️ Regen vorbei!');
-  syncCockpitButtons();
-});
-
-btnAnnounce.addEventListener('click', () => {
-  const route = getCurrentRoute();
-  const stopName = getNextStopName();
-  showToast(`🔊 Linie ${route.num}. Nächster Halt: ${stopName}.`, true, true);
-});
-
-function startTurnaround() {
-  const ta = state.turnaround;
-  if (ta.active) return;
-  ta.active = true;
-  ta.phase = 'out';
-  ta.timer = 0;
-  ta.breakKind = ta.breakKind === 'pee' ? 'drink' : 'pee';
-  state.gas = false;
-  state.brake = false;
-  state.speedMs = 0;
-  state.doorsOpen = true;
-  state.stopRequested = false;
-  syncCockpitButtons();
-  audio.doorHiss();
-
-  const stopName = getNextStopName();
-  breakBanner.classList.remove('hidden');
-  breakBanner.textContent =
-    ta.breakKind === 'pee'
-      ? `🚽 Endhaltestelle ${stopName}: Busfahrer-Pipi-Pause!`
-      : `☕ Endhaltestelle ${stopName}: Kurze Kakao-Pause!`;
-  showToast(`🏁 Endhaltestelle ${stopName}! Alle bitte aussteigen. Der Busfahrer macht eine kurze Pause!`, true, true);
-  spawnDoorActor('alight');
+let shownKmh = -1;
+let shownBattery = -1;
+function updateGauge() {
+  const kmh = Math.round(state.speedMs * 3.6);
+  if (kmh !== shownKmh) {
+    shownKmh = kmh;
+    $('speedNum').textContent = kmh;
+    const p = clamp(kmh / 60, 0, 1);
+    $('needle').style.transform = `rotate(${-136 + p * 272}deg)`;
+    $('gaugeArc').setAttribute('stroke-dasharray', `${p * 100} 200`);
+  }
+  const battery = Math.round(state.batteryPct);
+  if (battery !== shownBattery) {
+    shownBattery = battery;
+    $('batteryNum').textContent = battery;
+  }
 }
 
-btnTurnaround.addEventListener('click', startTurnaround);
+// ---------------------------------------------------------------- "press here" helper
 
-function syncCockpitButtons() {
-  btnDoors.classList.toggle('open', state.doorsOpen);
-  btnBlinker.classList.toggle('on', state.blinker);
-  btnLight.classList.toggle('on', state.light);
-  btnNight.classList.toggle('on', state.night);
-  btnRain.classList.toggle('on', state.rain);
+const HINTS = {
+  gas: { el: $('btnGas'), say: 'Drück auf das grüne Gaspedal!' },
+  doors: { el: $('btnDoors'), say: 'Drück auf den gelben Knopf, dann gehen die Türen auf!' },
+  brake: { el: $('btnBrake'), say: 'Jetzt bremsen!' }
+};
+const hint = { key: null, since: 0, spoken: 0 };
+
+function updateHint(now) {
+  const busy = !$('gift').classList.contains('hidden') || !$('parents').classList.contains('hidden');
+  const key = busy ? null : getHint();
+  if (key !== hint.key) {
+    HINTS[hint.key]?.el.classList.remove('hint');
+    $('hintHand').classList.remove('show');
+    Object.assign(hint, { key, since: now, spoken: 0 });
+  }
+  const target = HINTS[key];
+  if (!target) return;
+  const idle = now - hint.since;
+  if (idle > 0.9) target.el.classList.add('hint');
+  if (idle > 2.6 && !$('hintHand').classList.contains('show')) {
+    const r = target.el.getBoundingClientRect();
+    const hand = $('hintHand');
+    hand.style.left = `${r.x + r.width / 2 - hand.offsetWidth / 2}px`;
+    hand.style.top = `${r.y - hand.offsetHeight * 0.86}px`;
+    hand.classList.add('show');
+  }
+  if (idle > 6 && now - hint.spoken > 16) {
+    hint.spoken = now;
+    audio.say(target.say, 0);
+  }
 }
 
-function updateUI() {
-  const route = getCurrentRoute();
-  const busInfo = BUS_TYPES[state.busType];
-  const nextStop = getNextStopName();
+// ================================================================ main loop
 
-  depotStatusPill.textContent = `${busInfo.isElectric ? '⚡' : '🚌'} ${busInfo.label} • Linie ${route.num} (${route.stops[0]})`;
-  hudLineNum.textContent = route.num;
-  hudDest.textContent = `${route.name}`;
-  hudNextStop.textContent = `Nächster Halt: ${nextStop}`;
-  hudPassengers.textContent = `👥 ${state.passengers}`;
-  hudBattery.textContent = busInfo.isElectric ? `🔋 ${Math.round(state.batteryPct)}%` : '⛽ Voll';
-  hudStopLamp.classList.toggle('lit', state.stopRequested);
-}
+let last = performance.now();
+let frame = 0;
+let wasBlink = false;
+let wheelAngle = 0;
 
-// Resize listener
-window.addEventListener('resize', () => {
-  depotRenderer.resize();
-  renderer2d.resize();
-  if (renderer3d) renderer3d.resize();
-});
-
-// Main 60fps simulation + render loop
-let lastTime = performance.now();
-
-function tickLoop(now) {
-  requestAnimationFrame(tickLoop);
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
-
-  state.tick++;
-  if (state.honkFlash > 0) state.honkFlash--;
-  if (state.rain) state.wiperAngle += dt * 7.5;
-
-  // Smooth door animation
-  const targetDoor = state.doorsOpen ? 1 : 0;
-  state.doorAnim += (targetDoor - state.doorAnim) * Math.min(1, dt * 10);
+function loop(nowMs) {
+  requestAnimationFrame(loop);
+  const dt = clamp((nowMs - last) / 1000, 0, 0.12);
+  last = nowMs;
+  frame++;
+  const paused = !$('parents').classList.contains('hidden');
 
   if (state.mode === 'depot') {
-    audio.updateEngine(0, true, false);
-    depotRenderer.render();
-    return;
-  }
+    step(dt);
+    depotView.render(dt);
+    audio.update({ speedMs: 0, accel: 0, isElectric: true, driving: false, rain: false, siren: null });
+  } else if (!paused) {
+    const steer = drag ? drag.now : (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    state.steerInput += (steer - state.steerInput) * (1 - Math.exp(-9 * dt));
+    // Slow tablets: several small steps instead of one big jump.
+    for (let rest = dt; rest > 0.0005; rest -= 1 / 30) step(Math.min(rest, 1 / 30));
+    updateTraffic(dt, (v) => {
+      toast({ fire: 'Die Feuerwehr kommt!', ambulance: 'Ein Rettungswagen!', police: 'Die Polizei kommt!' }[v.type], {
+        say: { fire: 'Tatütata! Die Feuerwehr kommt!', ambulance: 'Tatütata! Ein Rettungswagen!', police: 'Tatütata! Die Polizei kommt!' }[v.type]
+      });
+    });
 
-  // End-of-line Turnaround & Driver Break state machine
-  const ta = state.turnaround;
-  if (ta.active) {
-    ta.timer += dt;
-    state.speedMs = 0;
-    audio.updateEngine(0, true, false);
+    if (state.mode === '3d') renderer3d.render(dt);
+    else renderer2d.render(dt);
 
-    if (ta.phase === 'out' && ta.timer >= 2.2) {
-      ta.phase = 'break';
-      ta.timer = 0;
-      if (ta.breakKind === 'pee') {
-        audio.toiletFlush();
-        showToast('🚽 Der Busfahrer muss mal kurz Pipi!');
-      } else {
-        audio.drinkSip();
-        showToast('☕ Mmmh, erstmal einen warmen Kakao trinken!');
-      }
-    } else if (ta.phase === 'break' && ta.timer >= 2.8) {
-      ta.phase = 'return';
-      ta.timer = 0;
-      breakBanner.textContent = '🚌 Pause vorbei – der Busfahrer kommt zurück!';
-      showToast('👋 Pause vorbei! Der Busfahrer steigt wieder ein.');
-    } else if (ta.phase === 'return' && ta.timer >= 2.2) {
-      ta.phase = 'turn';
-      ta.timer = 0;
-      state.doorsOpen = false;
-      syncCockpitButtons();
-      audio.doorHiss();
-      breakBanner.textContent = '🔄 Bus wendet in der Wendeschleife…';
-      showToast('🔄 Türen zu! Jetzt wenden wir und fahren wieder zurück!');
-    } else if (ta.phase === 'turn' && ta.timer >= 3.4) {
-      ta.active = false;
-      ta.phase = 'none';
-      ta.timer = 0;
-      ta.reversed = !ta.reversed;
-      state.busLaneX = 2.3;
-      state.busYaw = 0;
-      breakBanner.classList.add('hidden');
-      showToast(`🚌 Rückfahrt gestartet! Nächster Halt: ${getNextStopName()}.`);
-      updateUI();
+    audio.update({
+      speedMs: state.speedMs, accel: state.accelMs2, isElectric: getBus().isElectric,
+      driving: !breakActive(), rain: state.rain, siren: activeSiren()
+    });
+    const b = blinkers();
+    if ((b.left || b.right) !== wasBlink) {
+      wasBlink = !wasBlink;
+      audio.blinkerTick(wasBlink);
     }
+    updateGauge();
+    if (frame % 4 === 0) {
+      moveBusBead();
+      updateBand();
+      if (state.trackMode === 'real') renderMinimap($('minimap'));
+      if (state.mode === '3d') {
+        const want = state.steerInput * 70 + (renderer3d.curve || 0) * 150;
+        wheelAngle += (want - wheelAngle) * 0.4;
+        $('wheel').firstElementChild.style.transform = `rotate(${wheelAngle.toFixed(1)}deg)`;
+      }
+    }
+    updateHint(state.time);
   } else {
-    // Shared driving physics
-    const prevSpeed = state.speedMs;
-    if (state.doorsOpen) {
-      state.speedMs *= Math.max(0, 1 - dt * 8);
-    } else if (state.gas) {
-      state.speedMs = Math.min(state.maxSpeedMs, state.speedMs + dt * 7.5);
-    } else if (state.brake) {
-      state.speedMs = Math.max(0, state.speedMs - dt * 15);
-    } else {
-      state.speedMs = Math.max(0, state.speedMs - dt * 2.4);
-    }
-
-    if (state.speedMs < 0.05) state.speedMs = 0;
-    if (prevSpeed > 1.2 && state.speedMs === 0) {
-      audio.brakeAirRelease();
-    }
-    state.distanceM += state.speedMs * dt;
-
-    // 3D Steering wheel physics (left / right lane steering within safe road bounds!)
-    if (!dragSteer) {
-      const targetSteer = (steerRightHeld ? 1 : 0) - (steerLeftHeld ? 1 : 0);
-      state.steerInput += (targetSteer - state.steerInput) * Math.min(1, dt * 10);
-    }
-    wheelSvg.style.transform = `rotate(${Math.round(state.steerInput * 68)}deg)`;
-
-    const steerFactor = Math.min(1, state.speedMs / 4.5);
-    state.busLaneX += state.steerInput * steerFactor * dt * 4.2;
-    state.busLaneX = Math.max(-3.1, Math.min(3.65, state.busLaneX));
-    const targetYaw = -state.steerInput * steerFactor * 0.16;
-    state.busYaw += (targetYaw - state.busYaw) * Math.min(1, dt * 9);
-
-    // Continuous realistic driving audio
-    const busInfoNow = BUS_TYPES[state.busType] || BUS_TYPES.ebus;
-    audio.updateEngine(state.speedMs, busInfoNow.isElectric, true);
-
-    // Automatically trigger End-of-line Break + Turnaround when completing a full route lap!
-    const route = getCurrentRoute();
-    const lapLength = state.trackMode === 'real'
-      ? getRealTrack(route.id).totalLength
-      : route.stops.length * STOP_DISTANCE_M;
-    const lap = Math.floor(state.distanceM / lapLength);
-    if (lap > ta.lastCompletedLap) {
-      ta.lastCompletedLap = lap;
-      startTurnaround();
-    }
+    audio.update({ speedMs: 0, accel: 0, isElectric: true, driving: false, rain: false, siren: null });
   }
 
-  // Gentle battery drain for E-bus (never stops the kid from playing!)
-  if (state.busType === 'ebus' && state.speedMs > 0.5) {
-    state.batteryPct = Math.max(15, state.batteryPct - dt * 0.15);
+  // Iris: used for changing views and while the bus turns round.
+  if (iris.t < 1) {
+    iris.t = Math.min(1, iris.t + dt / iris.dur);
+    if (iris.t === 1) iris.done?.();
   }
-
-  // Speedometer
-  speedNum.textContent = Math.round(state.speedMs * 3.6);
-
-  // Automatic stop announcement roughly halfway between two stops!
-  if (!ta.active && state.speedMs > 1.2) {
-    const route = getCurrentRoute();
-    if (state.trackMode === 'real') {
-      const track = getRealTrack(route.id);
-      const st = getRealTrackStopStatus(track, state.distanceM, ta.reversed);
-      if (!st.nearStop && st.progressToNext >= 0.48 && st.progressToNext <= 0.72) {
-        const key = `real_${route.id}_${st.upcomingStopKey}_${ta.reversed}_${ta.lastCompletedLap}`;
-        if (state.lastAutoAnnouncedKey !== key) {
-          state.lastAutoAnnouncedKey = key;
-          showToast(`🔊 Nächster Halt: ${st.upcomingStopName}`, true, true);
-          updateUI();
-        }
-      }
-    } else {
-      const modNow = ((state.distanceM % STOP_DISTANCE_M) + STOP_DISTANCE_M) % STOP_DISTANCE_M;
-      const segNow = Math.floor(state.distanceM / STOP_DISTANCE_M);
-      if (modNow >= STOP_DISTANCE_M * 0.48 && modNow <= STOP_DISTANCE_M * 0.65) {
-        const upcomingIdx = ((segNow + 1) % route.stops.length + route.stops.length) % route.stops.length;
-        const stopIdx = ta.reversed ? route.stops.length - 1 - upcomingIdx : upcomingIdx;
-        const upcomingName = route.stops[stopIdx];
-        const key = `straight_${route.id}_${segNow + 1}_${ta.reversed}`;
-        if (state.lastAutoAnnouncedKey !== key) {
-          state.lastAutoAnnouncedKey = key;
-          showToast(`🔊 Nächster Halt: ${upcomingName}`, true, true);
-          updateUI();
-        }
-      }
-    }
+  let closed = iris.from + (iris.to - iris.from) * iris.t;
+  if (state.turnaround.phase === 'turn' && state.mode !== 'depot') {
+    const p = breakProgress();
+    closed = Math.max(closed, clamp(p < 0.5 ? p / 0.38 : (1 - p) / 0.38, 0, 1));
   }
-
-  // Trigger STOP lamp before arriving at a stop
-  const mod = ((state.distanceM % STOP_DISTANCE_M) + STOP_DISTANCE_M) % STOP_DISTANCE_M;
-  const seg = Math.floor(state.distanceM / STOP_DISTANCE_M);
-  if (mod > STOP_DISTANCE_M * 0.62 && mod < STOP_DISTANCE_M * 0.68 && !state.stopRequested && state.passengers > 1 && state.speedMs > 2) {
-    state.stopRequested = true;
-    audio.stopDing();
-    updateUI();
-  }
-
-  if (seg !== state.lastStopSegment) {
-    state.lastStopSegment = seg;
-    updateUI();
-  }
-
-  // Update oncoming traffic & emergency vehicles (Fire / Ambulance / Police with siren!)
-  updateTraffic(dt, state.speedMs, state.mode !== 'depot', (emerg) => {
-    audio.playSiren(emerg.type);
-    const notices = {
-      fire: '🚒 Tatütata! Die Feuerwehr Münster kommt vorbei!',
-      ambulance: '🚑 Tatütata! Ein Rettungswagen mit Blaulicht!',
-      police: '🚓 Tatütata! Die Polizei fährt mit Blaulicht vorbei!'
-    };
-    showToast(notices[emerg.type] || '🚨 Einsatzfahrzeug mit Blaulicht!', false);
-  });
-
-  // Update boarding / alighting animated passengers
-  for (let i = state.doorActors.length - 1; i >= 0; i--) {
-    const actor = state.doorActors[i];
-    actor.progress += dt * 0.62;
-    if (actor.progress >= 1) {
-      if (actor.kind === 'board') {
-        state.passengers = Math.min(14, state.passengers + 1);
-      } else {
-        state.passengers = Math.max(1, state.passengers - 1);
-      }
-      state.doorActors.splice(i, 1);
-      updateUI();
-    }
-  }
-
-  // Render active view + live minimap when on real curved route
-  if (state.mode === '2d') {
-    renderer2d.render();
-  } else if (state.mode === '3d') {
-    ensure3D().render();
-  }
-  if (state.trackMode === 'real') {
-    renderMinimap(minimapCanvas);
-  }
+  setIris(closed);
+  stepFx(dt);
 }
 
-// Init
-depotRenderer.resize();
-renderer2d.resize();
-syncCockpitButtons();
-updateUI();
-requestAnimationFrame(tickLoop);
+drawStars();
+resetTrip();
+resize();
+syncDepot();
+syncDrive();
+updateBand(true);
+if (view === '3d') setTimeout(load3d, 600); // get ready in the background while the child is choosing
+requestAnimationFrame(loop);

@@ -367,100 +367,13 @@ export function getRealTrack(routeId) {
   return track;
 }
 
-/**
- * Sample position, forward tangent, right normal, and curvature at any distance along the real track.
- */
-export function sampleRealTrack(track, distMeters, reversed = false) {
-  const L = track.totalLength;
-  let d = ((distMeters % L) + L) % L;
-  if (reversed) d = (L - d) % L;
-
-  const samples = track.samples;
-  // Binary search by dist
-  let lo = 0;
-  let hi = samples.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (samples[mid].dist <= d) lo = mid;
-    else hi = mid - 1;
+/** Which landmark belongs to a stop? (used by the straight track, which has no map of its own) */
+export function landmarkForStop(routeId, stopName) {
+  const own = ROUTE_SHAPES[routeId]?.waypoints.find((w) => w.stop === stopName);
+  if (own?.landmark) return own.landmark;
+  for (const def of Object.values(ROUTE_SHAPES)) {
+    const hit = def.waypoints.find((w) => w.stop === stopName && w.landmark);
+    if (hit) return hit.landmark;
   }
-
-  const a = samples[lo];
-  const b = samples[(lo + 1) % samples.length];
-  const segLen = lo === samples.length - 1 ? L - a.dist : b.dist - a.dist;
-  const f = segLen > 0.0001 ? Math.max(0, Math.min(1, (d - a.dist) / segLen)) : 0;
-
-  const x = a.x + (b.x - a.x) * f;
-  const z = a.z + (b.z - a.z) * f;
-  let tx = a.tx + (b.tx - a.tx) * f;
-  let tz = a.tz + (b.tz - a.tz) * f;
-  const tLen = Math.hypot(tx, tz) || 1;
-  tx /= tLen;
-  tz /= tLen;
-
-  if (reversed) {
-    tx = -tx;
-    tz = -tz;
-  }
-
-  const rx = -tz;
-  const rz = tx;
-  // Yaw in Three.js where bus local forward is -Z:
-  // forward = (-sin(yaw), -cos(yaw)) => yaw = atan2(-tx, -tz)
-  const yaw = Math.atan2(-tx, -tz);
-
-  // Curvature estimate for automatic steering wheel movement in curves
-  const bNext = samples[(lo + 4) % samples.length];
-  const cross = a.tx * bNext.tz - a.tz * bNext.tx;
-  const curve = reversed ? -cross : cross;
-
-  return { x, z, tx, tz, rx, rz, yaw, curve, distOnLoop: d };
-}
-
-export function getRealTrackStopStatus(track, distMeters, reversed = false) {
-  const L = track.totalLength;
-  let d = ((distMeters % L) + L) % L;
-  if (reversed) d = (L - d) % L;
-
-  let nearest = track.stops[0];
-  let nearestIdx = 0;
-  let bestAbs = Infinity;
-  let nextStop = track.stops[0];
-  let bestAhead = Infinity;
-  let prevStop = track.stops[0];
-  let bestBehind = Infinity;
-
-  for (let idx = 0; idx < track.stops.length; idx++) {
-    const st = track.stops[idx];
-    const rawDiff = st.dist - d;
-    const wrapped = ((rawDiff + L * 1.5) % L) - L * 0.5;
-    if (Math.abs(wrapped) < bestAbs) {
-      bestAbs = Math.abs(wrapped);
-      nearest = st;
-      nearestIdx = idx;
-    }
-    const ahead = reversed ? ((d - st.dist + L) % L) : ((st.dist - d + L) % L);
-    if (ahead > 4 && ahead < bestAhead) {
-      bestAhead = ahead;
-      nextStop = st;
-    }
-    const behind = reversed ? ((st.dist - d + L) % L) : ((d - st.dist + L) % L);
-    if (behind >= 0 && behind < bestBehind) {
-      bestBehind = behind;
-      prevStop = st;
-    }
-  }
-
-  const segTotal = bestBehind + bestAhead;
-  const progressToNext = segTotal > 1 ? bestBehind / segTotal : 0;
-
-  return {
-    nearStop: bestAbs < 14,
-    nearestStopIdx: nearestIdx,
-    nearestStopName: nearest ? nearest.name : 'Eimermacherweg',
-    nextStopName: bestAbs < 14 && nearest ? nearest.name : (nextStop ? nextStop.name : 'Eimermacherweg'),
-    upcomingStopName: nextStop ? nextStop.name : 'Eimermacherweg',
-    upcomingStopKey: nextStop ? `${nextStop.name}_${Math.round(nextStop.dist)}` : 'stop_0',
-    progressToNext
-  };
+  return 'residential';
 }

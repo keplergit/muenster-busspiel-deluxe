@@ -1,68 +1,60 @@
-import { getCurrentRoute, state } from './state.js';
-import { getRealTrack, sampleRealTrack } from './realTrack.js';
+/** Little town map for the "Echte Strecke". The route itself is painted once per line. */
+import { currentTrip, getRoute, state } from './state.js';
+import { sampleTrack, tripToS } from './track.js';
+import { circle, makeCanvas } from './draw2d.js';
+
+let base = null;
+let baseFor = '';
+
+function project(track, size) {
+  const b = track.bounds;
+  const k = (size - 56) / Math.max(b.maxX - b.minX, b.maxZ - b.minZ, 40);
+  return [(x) => size / 2 + (x - (b.minX + b.maxX) / 2) * k, (z) => size / 2 + (z - (b.minZ + b.maxZ) / 2) * k];
+}
 
 export function renderMinimap(canvas) {
+  const { track, stops } = currentTrip();
+  const size = canvas.width;
+  const [px, py] = project(track, size);
+  if (baseFor !== track.routeId) {
+    baseFor = track.routeId;
+    base = makeCanvas(size, size);
+    const g = base.getContext('2d');
+    g.fillStyle = '#cfe6c4';
+    g.fillRect(0, 0, size, size);
+    g.lineJoin = 'round';
+    g.beginPath();
+    track.samples.forEach((s, i) => (i ? g.lineTo(px(s.x), py(s.z)) : g.moveTo(px(s.x), py(s.z))));
+    g.closePath();
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 19;
+    g.stroke();
+    g.strokeStyle = getRoute().color;
+    g.lineWidth = 10;
+    g.stroke();
+    const r = track.stops.length > 20 ? 6 : 10;
+    for (const st of track.stops) {
+      circle(g, px(st.x), py(st.z), r, '#0f7a3c');
+      circle(g, px(st.x), py(st.z), r * 0.72, '#ffd200');
+    }
+  }
   const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-
-  const route = getCurrentRoute();
-  const track = getRealTrack(route.id);
-  const b = track.bounds;
-  const spanX = Math.max(40, b.maxX - b.minX);
-  const spanZ = Math.max(40, b.maxZ - b.minZ);
-  const pad = 20;
-  const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
-  const cx = (b.minX + b.maxX) / 2;
-  const cz = (b.minZ + b.maxZ) / 2;
-
-  const toX = (x) => w / 2 + (x - cx) * scale;
-  const toY = (z) => h / 2 + (z - cz) * scale;
-
-  // Title
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '800 11px system-ui, sans-serif';
-  ctx.fillText(`Linie ${route.num} Plan`, 10, 16);
-
-  // Track outline
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 6;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  track.samples.forEach((s, i) => {
-    if (i === 0) ctx.moveTo(toX(s.x), toY(s.z));
-    else ctx.lineTo(toX(s.x), toY(s.z));
-  });
-  ctx.closePath();
-  ctx.stroke();
-
-  ctx.strokeStyle = route.color;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  // Yellow H stop dots
-  track.stops.forEach((st) => {
-    ctx.fillStyle = '#facc15';
-    ctx.strokeStyle = '#15803d';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(toX(st.x), toY(st.z), 4.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  });
-
-  // Live bus dot + heading arrow
-  const pose = sampleRealTrack(track, state.distanceM, state.turnaround.reversed);
-  const bx = toX(pose.x);
-  const by = toY(pose.z);
-
-  ctx.fillStyle = '#38bdf8';
-  ctx.beginPath();
-  ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.drawImage(base, 0, 0);
+  const target = track.stops[stops[state.nextIdx].physIdx];
+  const pulse = 14 + Math.sin(state.time * 4) * 3;
+  circle(ctx, px(target.x), py(target.z), pulse, 'rgba(226,69,47,.35)');
+  const p = sampleTrack(track, tripToS(track, state.tripM, state.reversed), state.reversed);
+  ctx.save();
+  ctx.translate(px(p.x), py(p.z));
+  ctx.rotate(Math.atan2(p.tz, p.tx));
   ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#17324d';
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(bx, by, 4, 0, Math.PI * 2);
+  ctx.roundRect ? ctx.roundRect(-18, -10, 36, 20, 6) : ctx.rect(-18, -10, 36, 20);
   ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#0a66b7';
+  ctx.fillRect(4, -6, 8, 12);
+  ctx.restore();
 }

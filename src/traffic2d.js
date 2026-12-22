@@ -1,469 +1,284 @@
-import { roundRect } from './bus2dDraw.js';
+/** Other vehicles from the side, in centimetres. Centre at x = 0, driving towards +x, road at y = 0. */
+import { VEHICLE_LENGTH } from './traffic.js';
+import { drawWheel } from './bus2d.js';
+import { drawHead } from './people2d.js';
+import { PEOPLE } from './people.js';
+import { circle, fillRR, FONT, glow, poly, shade, vGrad } from './draw2d.js';
 
-function drawWheel2D(ctx, x, y, r, angle) {
+const BLUE = '60,150,255';
+const ORANGE = '255,150,30';
+
+function label(ctx, mirrored, text, x, y, size, color, align = 'center') {
   ctx.save();
   ctx.translate(x, y);
-  ctx.fillStyle = '#18181b';
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.rotate(angle);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.54, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#475569';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.moveTo(-r * 0.45, 0); ctx.lineTo(r * 0.45, 0);
-  ctx.moveTo(0, -r * 0.45); ctx.lineTo(0, r * 0.45);
-  ctx.stroke();
+  if (mirrored) ctx.scale(-1, 1);
+  ctx.fillStyle = color;
+  ctx.font = `900 ${size}px ${FONT}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 0, 0);
   ctx.restore();
 }
 
-function drawBeacon2D(ctx, x, y, colorHex, glowRgba, isOn) {
-  ctx.fillStyle = '#1e293b';
-  ctx.fillRect(x - 4, y - 2, 8, 3);
-  ctx.fillStyle = isOn ? colorHex : '#475569';
-  roundRect(ctx, x - 3.5, y - 7, 7, 5.5, 2);
+function pane(ctx, pts) {
+  poly(ctx, pts, '#23323f');
+  ctx.save();
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.clip();
+  ctx.fillStyle = 'rgba(160,210,240,.45)';
+  ctx.fillRect(-1000, -400, 2000, 400);
+  ctx.fillStyle = 'rgba(255,255,255,.28)';
+  const [x0] = pts[0];
+  poly(ctx, [[x0 + 30, -400], [x0 + 60, -400], [x0 + 10, 0], [x0 - 20, 0]], 'rgba(255,255,255,.28)');
+  ctx.restore();
+}
+
+function beacon(ctx, x, y, on, rgb) {
+  fillRR(ctx, x - 14, y - 15, 28, 16, 6, on ? `rgb(${rgb})` : shade('#3c5878', -0.1));
+  if (on) glow(ctx, x, y - 8, 85, rgb, 0.95);
+}
+
+const body = (ctx, pts, color) => {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(...pts[0]);
+  for (const p of pts.slice(1)) (p.length === 4 ? ctx.quadraticCurveTo(...p) : ctx.lineTo(...p));
+  ctx.closePath();
   ctx.fill();
-  if (isOn) {
-    const g = ctx.createRadialGradient(x, y - 5, 1, x, y - 5, 22);
-    g.addColorStop(0, glowRgba);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
+};
+
+const DRAW = {
+  car(ctx, v) {
+    const c = v.color;
+    body(ctx, [[-218, -40], [-220, -88, -196, -92], [-150, -96], [-104, -146, -60, -148], [40, -148], [86, -146, 122, -98], [196, -88], [220, -84, 219, -40]], vGrad(ctx, -148, -30, shade(c, 0.22), c, shade(c, -0.28)));
+    pane(ctx, [[-134, -98], [-92, -138], [-8, -138], [-8, -98]]);
+    pane(ctx, [[2, -98], [2, -138], [44, -138], [102, -98]]);
+    drawHead(ctx, PEOPLE[v.id % PEOPLE.length], 34, -112, 14, 'side');
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.fillRect(-3, -98, 3, 58);
+    ctx.fillRect(-206, -52, 412, 8);
+    fillRR(ctx, 196, -84, 22, 14, 5, '#fffbe0');
+    fillRR(ctx, -220, -86, 18, 14, 5, '#e0291c');
+    return { wheels: [-132, 132], r: 33 };
+  },
+  truck(ctx, v, m) {
+    fillRR(ctx, -408, -365, 590, 300, 10, vGrad(ctx, -365, -65, '#ffffff', '#dde5ec'));
+    ctx.fillStyle = '#e2452f';
+    ctx.fillRect(-408, -140, 590, 26);
+    for (const [i, c] of ['#e2452f', '#ffb01f', '#42c06a', '#8b46d1'].entries()) circle(ctx, -300 + i * 110, -240, 34, c);
+    label(ctx, m, 'OBST & GEMÜSE', -112, -170, 34, '#17324d');
+    body(ctx, [[196, -60], [196, -300, 226, -304], [330, -304], [372, -300, 388, -190], [404, -170], [406, -60]], vGrad(ctx, -304, -60, shade(v.color, 0.2), shade(v.color, -0.18)));
+    pane(ctx, [[262, -190], [262, -282], [330, -282], [362, -190]]);
+    drawHead(ctx, PEOPLE[1], 300, -214, 18, 'side');
+    ctx.fillStyle = '#2b333b';
+    ctx.fillRect(-408, -70, 815, 22);
+    fillRR(ctx, 388, -100, 18, 20, 5, '#fffbe0');
+    return { wheels: [-310, -200, 290], r: 48 };
+  },
+  bus(ctx, v, m) {
+    fillRR(ctx, -600, -302, 1200, 272, 26, vGrad(ctx, -302, -30, '#0f78d3', '#0a5396'));
+    fillRR(ctx, -590, -256, 1186, 130, 14, '#14202b');
+    for (let x = -570; x < 480; x += 148) pane(ctx, [[x, -136], [x, -246], [x + 136, -246], [x + 136, -136]]);
+    pane(ctx, [[500, -110], [500, -246], [570, -246], [592, -110]]);
+    [0, 2, 3, 6].forEach((i) => drawHead(ctx, PEOPLE[(i + v.id) % PEOPLE.length], -500 + i * 148, -170, 18, 'side'));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-600, -92, 1200, 18);
+    ctx.fillStyle = '#35b34a';
+    ctx.fillRect(-600, -72, 1200, 12);
+    fillRR(ctx, 300, -298, 190, 38, 6, '#05080c');
+    label(ctx, m, `${v.lineNum} Münster`, 395, -278, 28, '#ffb52e');
+    fillRR(ctx, 580, -96, 20, 16, 5, '#fffbe0');
+    return { wheels: [-260, 325], r: 50 };
+  },
+  garbage(ctx, v, m) {
+    body(ctx, [[-420, -70], [-420, -180], [-350, -330], [150, -330], [150, -70]], vGrad(ctx, -330, -70, '#ffa24a', '#ef7d17'));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-340, -240, 470, 60);
+    label(ctx, m, 'AWM MÜNSTER', -105, -209, 44, '#ef7d17');
+    ctx.strokeStyle = 'rgba(120,50,0,.35)';
+    ctx.lineWidth = 6;
+    for (let x = -280; x < 140; x += 70) {
+      ctx.beginPath();
+      ctx.moveTo(x, -170);
+      ctx.lineTo(x, -80);
+      ctx.stroke();
+    }
+    fillRR(ctx, -432, -150, 50, 84, 8, '#4d565e');
+    body(ctx, [[166, -60], [166, -290, 196, -294], [330, -294], [382, -290, 398, -190], [416, -168], [418, -60]], vGrad(ctx, -294, -60, '#ffb060', '#e06f10'));
+    pane(ctx, [[256, -180], [256, -272], [330, -272], [372, -180]]);
+    drawHead(ctx, PEOPLE[2], 300, -204, 18, 'side');
+    ctx.fillStyle = '#2b333b';
+    ctx.fillRect(-420, -72, 838, 24);
+    fillRR(ctx, 398, -100, 20, 20, 5, '#fffbe0');
+    return { wheels: [-270, -160, 290], r: 48, beacons: [[230, -294, 0], [-300, -330, 1]], rgb: ORANGE };
+  },
+  fire(ctx, v, m) {
+    fillRR(ctx, -418, -310, 836, 254, 20, vGrad(ctx, -310, -56, '#f0382b', '#b8160f'));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-418, -118, 836, 26);
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillRect(-418, -90, 836, 10);
+    for (const x of [-386, -236, -86]) {
+      fillRR(ctx, x, -284, 138, 146, 6, '#c9d2da');
+      ctx.strokeStyle = '#98a5b1';
+      ctx.lineWidth = 3;
+      for (let y = -270; y < -142; y += 14) {
+        ctx.beginPath();
+        ctx.moveTo(x + 4, y);
+        ctx.lineTo(x + 134, y);
+        ctx.stroke();
+      }
+    }
+    pane(ctx, [[84, -186], [84, -282], [190, -282], [190, -186]]);
+    pane(ctx, [[232, -186], [232, -282], [372, -282], [398, -186]]);
+    drawHead(ctx, PEOPLE[7], 136, -212, 18, 'side');
+    drawHead(ctx, PEOPLE[6], 316, -212, 18, 'side');
+    label(ctx, m, '112', 306, -152, 48, '#ffffff');
+    label(ctx, m, 'FEUERWEHR', 136, -156, 22, '#ffffff');
+    // Ladder
+    ctx.strokeStyle = '#dfe6ec';
+    ctx.lineWidth = 9;
     ctx.beginPath();
-    ctx.arc(x, y - 5, 22, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(-400, -340);
+    ctx.lineTo(170, -340);
+    ctx.moveTo(-400, -320);
+    ctx.lineTo(170, -320);
+    for (let x = -380; x < 170; x += 44) {
+      ctx.moveTo(x, -340);
+      ctx.lineTo(x, -320);
+    }
+    ctx.stroke();
+    fillRR(ctx, 398, -98, 20, 20, 5, '#fffbe0');
+    return { wheels: [-240, 270], r: 50, beacons: [[250, -310, 0], [350, -310, 1], [-396, -310, 1]], rgb: BLUE };
+  },
+  ambulance(ctx, v, m) {
+    fillRR(ctx, -330, -290, 420, 236, 14, vGrad(ctx, -290, -54, '#ffffff', '#dfe6ec'));
+    body(ctx, [[70, -54], [70, -268], [150, -268], [196, -262, 246, -166], [310, -146, 326, -130], [332, -54]], vGrad(ctx, -268, -54, '#ffffff', '#e4eaef'));
+    ctx.fillStyle = '#ff3b2a';
+    ctx.fillRect(-330, -138, 656, 36);
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillRect(-330, -100, 660, 10);
+    pane(ctx, [[112, -156], [112, -244], [160, -244], [216, -156]]);
+    drawHead(ctx, PEOPLE[6], 152, -180, 17, 'side');
+    label(ctx, m, 'RETTUNGSDIENST', -124, -120, 30, '#ffffff');
+    label(ctx, m, '112', -30, -190, 56, '#e0291c');
+    ctx.fillStyle = '#e0291c';
+    ctx.fillRect(-258, -250, 24, 84);
+    ctx.fillRect(-288, -220, 84, 24);
+    fillRR(ctx, 306, -122, 22, 18, 5, '#fffbe0');
+    return { wheels: [-206, 208], r: 42, beacons: [[96, -290, 0], [-310, -290, 1]], rgb: BLUE };
+  },
+  police(ctx, v, m) {
+    body(ctx, [[-258, -44], [-260, -196, -232, -200], [112, -200], [150, -198, 186, -132], [246, -116, 256, -100], [260, -44]], vGrad(ctx, -200, -44, '#f5f8fa', '#c3ccd4'));
+    ctx.fillStyle = '#1463b8';
+    ctx.fillRect(-259, -112, 512, 46);
+    ctx.fillStyle = '#e3ff4d';
+    ctx.fillRect(-259, -118, 490, 7);
+    pane(ctx, [[-236, -124], [-236, -186], [-116, -186], [-116, -124]]);
+    pane(ctx, [[-106, -124], [-106, -186], [8, -186], [8, -124]]);
+    pane(ctx, [[18, -124], [18, -186], [108, -186], [146, -124]]);
+    drawHead(ctx, PEOPLE[3], 76, -142, 16, 'side');
+    label(ctx, m, 'POLIZEI', -56, -88, 42, '#ffffff');
+    fillRR(ctx, 236, -98, 22, 18, 5, '#fffbe0');
+    fillRR(ctx, -262, -150, 14, 46, 5, '#e0291c');
+    return { wheels: [-162, 160], r: 36, beacons: [[-34, -200, 0], [28, -200, 1]], rgb: BLUE };
+  }
+};
+
+export function drawVehicle(ctx, v, { mirrored = false, time = 0, night = false } = {}) {
+  const half = (VEHICLE_LENGTH[v.type] * 100) / 2;
+  ctx.fillStyle = 'rgba(15,25,40,.3)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, half * 1.02, 13, 0, 0, 7);
+  ctx.fill();
+  const r = DRAW[v.type](ctx, v, mirrored);
+  for (const x of r.wheels) {
+    circle(ctx, x, -r.r, r.r * 1.18, 'rgba(10,15,22,.8)');
+    drawWheel(ctx, x, -r.r, r.r, (v.odo * 100) / r.r, '#6d7985');
+  }
+  const flash = Math.floor(time * 5.5) % 2;
+  for (const [x, y, k] of r.beacons || []) beacon(ctx, x, y, flash === k, r.rgb);
+  if (night) {
+    const g = ctx.createLinearGradient(half, 0, half + 520, 0);
+    g.addColorStop(0, 'rgba(255,246,200,.5)');
+    g.addColorStop(1, 'rgba(255,246,200,0)');
+    poly(ctx, [[half - 4, -96], [half + 520, -150], [half + 520, 30], [half - 4, -72]], g);
   }
 }
 
-/**
- * Draws a detailed oncoming vehicle in 2D side view (default drawn facing LEFT, mirrored if needed!)
- */
-export function drawTrafficVehicle2D(ctx, x, roadY, scale, vehicle, tick, night, facingRight = false) {
-  const blinkA = Math.floor(tick / 6) % 2 === 0;
-  const blinkB = !blinkA;
-  const wheelAngle = -(tick * 0.35);
-
-  ctx.save();
-  ctx.translate(x, roadY);
-  ctx.scale(facingRight ? -scale : scale, scale);
-
-  // Subtle headlight beam facing left (-X)
-  if (night || vehicle.isEmergency) {
-    const grad = ctx.createLinearGradient(-4, -18, -95, -14);
-    grad.addColorStop(0, 'rgba(254, 249, 195, 0.58)');
-    grad.addColorStop(1, 'rgba(254, 249, 195, 0)');
-    ctx.fillStyle = grad;
+/** A cyclist ("Leeze" is Münster's word for a bike). Rear wheel at x = -52, front wheel at x = 52. */
+export function drawCyclist(ctx, c, time = 0) {
+  const a = c.phase * 2.2;
+  ctx.fillStyle = 'rgba(15,25,40,.25)';
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 88, 8, 0, 0, 7);
+  ctx.fill();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const x of [-52, 52]) {
+    ctx.strokeStyle = '#1b2027';
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(0, -22);
-    ctx.lineTo(-95, -36);
-    ctx.lineTo(-95, -2);
-    ctx.lineTo(0, -10);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  if (vehicle.type === 'police') {
-    // Authentic Polizei NRW / Münster Mercedes-Benz Vito Van!
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.26)';
-    ctx.beginPath();
-    ctx.ellipse(52, 1, 50, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Silver Vito Van silhouette
-    ctx.fillStyle = '#dbe2ea';
-    ctx.beginPath();
-    ctx.moveTo(4, -10);
-    ctx.lineTo(4, -22);
-    ctx.quadraticCurveTo(6, -30, 18, -32);
-    ctx.lineTo(30, -48);
-    ctx.quadraticCurveTo(34, -50, 96, -50);
-    ctx.quadraticCurveTo(104, -50, 104, -42);
-    ctx.lineTo(104, -10);
-    ctx.closePath();
-    ctx.fill();
-
-    // Traffic blue RAL 5017 band + VESBA neon-yellow stripes
-    ctx.fillStyle = '#005ca9';
-    ctx.fillRect(5, -26, 98, 14);
-    ctx.fillStyle = '#d9f99d';
-    ctx.fillRect(5, -28.5, 98, 2.6);
-    ctx.fillStyle = '#bef264';
-    for (let sx = 12; sx < 96; sx += 14) {
-      ctx.fillRect(sx, -12, 8, 2.2);
-    }
-
-    // NRW badge & POLIZEI lettering
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.arc(38, -19, 4.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 8px system-ui, sans-serif';
-    ctx.fillText('POLIZEI', 46, -16);
-
-    // Van tinted windows
-    ctx.fillStyle = '#7dd3fc';
-    roundRect(ctx, 21, -46, 20, 16, 3); ctx.fill();
-    roundRect(ctx, 44, -46, 26, 16, 2.5); ctx.fill();
-    roundRect(ctx, 73, -46, 25, 16, 2.5); ctx.fill();
-
-    // Front grill blue flasher + Hänsch DBS roof lightbar!
-    if (blinkB) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(4, -19, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    drawBeacon2D(ctx, 44, -50, '#38bdf8', 'rgba(56, 189, 248, 0.9)', blinkA);
-    drawBeacon2D(ctx, 54, -50, '#2563eb', 'rgba(37, 99, 235, 0.9)', blinkB);
-
-    // Headlight & taillight
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(3, -23, 4.5, 5);
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(100, -28, 4, 10);
-
-    drawWheel2D(ctx, 22, -7, 9.5, wheelAngle);
-    drawWheel2D(ctx, 84, -7, 9.5, wheelAngle);
-  } else if (vehicle.type === 'car') {
-    // Ground shadow
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-    ctx.beginPath();
-    ctx.ellipse(42, 1, 40, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Lower body
-    ctx.fillStyle = vehicle.color;
-    roundRect(ctx, 0, -26, 84, 20, 7);
-    ctx.fill();
-
-    // Cabin roof
-    ctx.beginPath();
-    ctx.moveTo(16, -25);
-    ctx.lineTo(28, -42);
-    ctx.lineTo(62, -42);
-    ctx.lineTo(74, -25);
-    ctx.closePath();
-    ctx.fill();
-
-    // Windows
-    ctx.fillStyle = '#bae6fd';
-    ctx.beginPath();
-    ctx.moveTo(21, -26);
-    ctx.lineTo(30, -39);
-    ctx.lineTo(44, -39);
-    ctx.lineTo(44, -26);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(47, -26);
-    ctx.lineTo(47, -39);
-    ctx.lineTo(60, -39);
-    ctx.lineTo(68, -26);
-    ctx.closePath();
-    ctx.fill();
-
-    // Headlight & taillight
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(0, -20, 4, 5);
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(80, -20, 4, 5);
-
-    drawWheel2D(ctx, 18, -6, 9, wheelAngle);
-    drawWheel2D(ctx, 66, -6, 9, wheelAngle);
-  } else if (vehicle.type === 'ambulance') {
-    // Authentic Feuerwehr Münster RTW (Mercedes Sprinter + WAS/GSF White Box + Red/Yellow Chevron + 112!)
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(62, 1, 60, 5.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Aerodynamic Sprinter cab
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(2, -10);
-    ctx.lineTo(2, -24);
-    ctx.quadraticCurveTo(4, -32, 16, -34);
-    ctx.lineTo(26, -50);
-    ctx.lineTo(40, -50);
-    ctx.lineTo(40, -10);
-    ctx.closePath();
-    ctx.fill();
-
-    // Large WAS/GSF Medical Box with overhanging front roof spoiler
-    roundRect(ctx, 36, -60, 88, 52, 6);
-    ctx.fill();
-    ctx.strokeStyle = '#cbd5e1';
+    ctx.arc(x, -34, 32, 0, 7);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,135,150,.8)';
     ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const q = a * 1.6 + (i * Math.PI) / 6;
+      ctx.moveTo(x + Math.cos(q) * 30, -34 + Math.sin(q) * 30);
+      ctx.lineTo(x - Math.cos(q) * 30, -34 - Math.sin(q) * 30);
+    }
     ctx.stroke();
-
-    // Red aerodynamic roof brow above cab
-    ctx.fillStyle = '#ef4444';
-    roundRect(ctx, 26, -58, 16, 10, 4);
-    ctx.fill();
-
-    // ECE 104 reflective yellow contour lines + bright fluorescent red Münster band
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(39, -57, 82, 2.5);
-    ctx.fillRect(39, -11, 82, 2.5);
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(4, -24, 118, 11);
-
-    // FEUERWEHR MÜNSTER & 112 lettering + Red Cross
-    ctx.fillStyle = '#dc2626';
-    ctx.font = '900 6.5px system-ui, sans-serif';
-    ctx.fillText('FEUERWEHR MÜNSTER', 41, -46);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 7.5px system-ui, sans-serif';
-    ctx.fillText('RETTUNGSDIENST 112', 41, -16);
-
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(108, -50, 4.5, 14);
-    ctx.fillRect(103.5, -45.5, 13.5, 4.5);
-
-    // Sprinter windshield & front blue grill flasher
-    ctx.fillStyle = '#7dd3fc';
-    roundRect(ctx, 10, -47, 22, 18, 3);
-    ctx.fill();
-    if (blinkB) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.arc(3, -19, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Integrated front & rear blue LED beacons on WAS roof
-    drawBeacon2D(ctx, 32, -58, '#38bdf8', 'rgba(56, 189, 248, 0.9)', blinkA);
-    drawBeacon2D(ctx, 118, -60, '#2563eb', 'rgba(37, 99, 235, 0.9)', blinkB);
-
-    drawWheel2D(ctx, 24, -7, 10.5, wheelAngle);
-    drawWheel2D(ctx, 98, -7, 10.5, wheelAngle);
-  } else if (vehicle.type === 'fire') {
-    // Feuerwehr Münster Fire Engine (bright red, white stripe, silver shutters, roof ladder, blue beacons!)
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(72, 1, 70, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Main red truck body
-    ctx.fillStyle = '#dc2626';
-    roundRect(ctx, 0, -58, 144, 50, 6);
-    ctx.fill();
-
-    // White safety stripe
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(2, -22, 140, 7);
-
-    // Silver equipment roller shutters
-    ctx.fillStyle = '#cbd5e1';
-    roundRect(ctx, 44, -50, 34, 24, 2);
-    ctx.fill();
-    roundRect(ctx, 84, -50, 34, 24, 2);
-    ctx.fill();
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1;
-    for (let y = -46; y <= -28; y += 4) {
-      ctx.beginPath();
-      ctx.moveTo(45, y); ctx.lineTo(77, y);
-      ctx.moveTo(85, y); ctx.lineTo(117, y);
-      ctx.stroke();
-    }
-
-    // Cab window
-    ctx.fillStyle = '#93c5fd';
-    roundRect(ctx, 4, -52, 28, 22, 3);
-    ctx.fill();
-
-    // Roof ladder!
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(42, -62); ctx.lineTo(138, -62);
-    ctx.moveTo(42, -59); ctx.lineTo(138, -59);
-    ctx.stroke();
-    for (let lx = 48; lx <= 134; lx += 10) {
-      ctx.beginPath();
-      ctx.moveTo(lx, -62); ctx.lineTo(lx, -59);
-      ctx.stroke();
-    }
-
-    // Dual flashing blue beacons
-    drawBeacon2D(ctx, 18, -58, '#38bdf8', 'rgba(56, 189, 248, 0.9)', blinkA);
-    drawBeacon2D(ctx, 132, -58, '#2563eb', 'rgba(37, 99, 235, 0.9)', blinkB);
-
-    drawWheel2D(ctx, 26, -8, 11.5, wheelAngle);
-    drawWheel2D(ctx, 112, -8, 11.5, wheelAngle);
-  } else if (vehicle.type === 'garbage') {
-    // AWM Münster Garbage Truck (orange cab & body + sloped rear compactor + flashing ORANGE beacon!)
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(68, 1, 66, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Orange cab
-    ctx.fillStyle = '#f97316';
-    roundRect(ctx, 0, -54, 34, 46, 6);
-    ctx.fill();
-    ctx.fillStyle = '#bae6fd';
-    roundRect(ctx, 4, -48, 22, 20, 3);
-    ctx.fill();
-
-    // Main white/orange refuse body
-    ctx.fillStyle = '#f8fafc';
-    roundRect(ctx, 34, -58, 76, 48, 4);
-    ctx.fill();
-    ctx.fillStyle = '#f97316';
-    ctx.fillRect(36, -34, 72, 14);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 8px system-ui, sans-serif';
-    ctx.fillText('AWM MÜNSTER', 42, -24);
-
-    // Sloped rear compactor hopper
-    ctx.fillStyle = '#ea580c';
-    ctx.beginPath();
-    ctx.moveTo(110, -58);
-    ctx.lineTo(136, -38);
-    ctx.lineTo(136, -10);
-    ctx.lineTo(110, -10);
-    ctx.closePath();
-    ctx.fill();
-
-    // Flashing ORANGE beacons (cab + rear!)
-    drawBeacon2D(ctx, 18, -54, '#fb923c', 'rgba(251, 146, 60, 0.88)', blinkA);
-    drawBeacon2D(ctx, 116, -56, '#f97316', 'rgba(249, 115, 22, 0.88)', blinkB);
-
-    drawWheel2D(ctx, 22, -8, 11, wheelAngle);
-    drawWheel2D(ctx, 94, -8, 11, wheelAngle);
-    drawWheel2D(ctx, 118, -8, 11, wheelAngle);
-  } else if (vehicle.type === 'truck') {
-    // Classic Cargo Truck (LKW)
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(72, 1, 70, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Cab
-    ctx.fillStyle = vehicle.color;
-    roundRect(ctx, 0, -54, 34, 46, 6);
-    ctx.fill();
-    ctx.fillStyle = '#bae6fd';
-    roundRect(ctx, 4, -48, 22, 20, 3);
-    ctx.fill();
-
-    // Cargo box
-    ctx.fillStyle = '#f1f5f9';
-    roundRect(ctx, 36, -64, 108, 54, 4);
-    ctx.fill();
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.fillStyle = '#0284c7';
-    ctx.fillRect(38, -36, 104, 10);
-
-    drawWheel2D(ctx, 22, -8, 11, wheelAngle);
-    drawWheel2D(ctx, 104, -8, 11, wheelAngle);
-    drawWheel2D(ctx, 128, -8, 11, wheelAngle);
-  } else if (vehicle.type === 'bus') {
-    // Another oncoming Stadtwerke Münster Bus!
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(86, 1, 84, 6.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#005ca9';
-    roundRect(ctx, 0, -64, 172, 56, 8);
-    ctx.fill();
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(4, -58, 164, 28);
-    ctx.fillStyle = '#7dd3fc';
-    for (let wx = 8; wx < 150; wx += 36) {
-      roundRect(ctx, wx, -55, 30, 22, 3);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(2, -22, 168, 4);
-    ctx.fillStyle = '#22c55e';
-    ctx.fillRect(2, -18, 168, 3);
-
-    // White LED line number
-    ctx.fillStyle = '#090d16';
-    roundRect(ctx, 6, -62, 34, 9, 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 7.5px ui-monospace, monospace';
-    ctx.fillText(`${vehicle.lineNum} MS`, 10, -55);
-
-    drawWheel2D(ctx, 34, -8, 12, wheelAngle);
-    drawWheel2D(ctx, 134, -8, 12, wheelAngle);
   }
-
-  ctx.restore();
-}
-
-/**
- * Draws oncoming traffic in 2D top-down ("Echte Strecke") mode!
- */
-export function drawTrafficTopDown2D(ctx, x, z, heading, vehicle, tick) {
-  const blink = Math.floor(tick / 6) % 2 === 0;
-  ctx.save();
-  ctx.translate(x, z);
-  ctx.rotate(heading);
-
-  const len =
-    vehicle.type === 'bus' ? 9.2
-      : vehicle.type === 'truck' || vehicle.type === 'fire' || vehicle.type === 'garbage' ? 7.6
-        : vehicle.type === 'ambulance' ? 6.0
-          : 4.4;
-  const wid = vehicle.type === 'car' || vehicle.type === 'police' ? 2.1 : 2.6;
-
-  // Shadow
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
-  roundRect(ctx, -len / 2 + 0.35, -wid / 2 + 0.35, len, wid, 0.55);
+  const hip = [-20, -98];
+  const crank = [-4, -36];
+  const leg = (off, col) => {
+    const p = [crank[0] + Math.cos(a + off) * 16, crank[1] + Math.sin(a + off) * 16];
+    const knee = [(hip[0] + p[0]) / 2 + 22, (hip[1] + p[1]) / 2 - 6];
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(...hip);
+    ctx.lineTo(...knee);
+    ctx.lineTo(...p);
+    ctx.stroke();
+    fillRR(ctx, p[0] - 7, p[1], 22, 8, 4, '#2a2320');
+  };
+  leg(Math.PI, '#24384f');
+  ctx.strokeStyle = '#1f8a45';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-52, -34);
+  ctx.lineTo(...crank);
+  ctx.lineTo(38, -86);
+  ctx.lineTo(-22, -84);
+  ctx.lineTo(...crank);
+  ctx.moveTo(-22, -84);
+  ctx.lineTo(-52, -34);
+  ctx.moveTo(52, -34);
+  ctx.lineTo(36, -100);
+  ctx.lineTo(26, -108);
+  ctx.stroke();
+  fillRR(ctx, -38, -96, 30, 8, 4, '#2b2118');
+  leg(0, '#33506e');
+  ctx.strokeStyle = c.color;
+  ctx.lineWidth = 27;
+  ctx.beginPath();
+  ctx.moveTo(-18, -108);
+  ctx.lineTo(-4, -142);
+  ctx.stroke();
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = shade(c.color, -0.15);
+  ctx.beginPath();
+  ctx.moveTo(0, -142);
+  ctx.lineTo(14, -118);
+  ctx.lineTo(28, -108);
+  ctx.stroke();
+  drawHead(ctx, PEOPLE[(c.id * 3) % PEOPLE.length], 6, -172, 16, 'side', time);
+  ctx.fillStyle = c.helmet;
+  ctx.beginPath();
+  ctx.arc(5, -176, 18, Math.PI * 0.98, Math.PI * 2.02);
   ctx.fill();
-
-  const bodyCol =
-    vehicle.type === 'fire' ? '#dc2626'
-      : vehicle.type === 'ambulance' ? '#ffffff'
-        : vehicle.type === 'police' ? '#e2e8f0'
-          : vehicle.type === 'garbage' ? '#f97316'
-            : vehicle.type === 'bus' ? '#005ca9'
-              : vehicle.color;
-
-  ctx.fillStyle = bodyCol;
-  roundRect(ctx, -len / 2, -wid / 2, len, wid, 0.55);
-  ctx.fill();
-
-  // Windshield
-  ctx.fillStyle = '#1e3a5f';
-  ctx.fillRect(len / 2 - 1.1, -wid / 2 + 0.25, 0.65, wid - 0.5);
-
-  if (vehicle.type === 'fire') {
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(-len / 2 + 0.6, -0.35, len - 2.2, 0.7); // Roof ladder
-  } else if (vehicle.type === 'ambulance') {
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(-0.8, -0.25, 1.6, 0.5);
-    ctx.fillRect(-0.25, -0.8, 0.5, 1.6);
-  } else if (vehicle.type === 'police') {
-    ctx.fillStyle = '#005ca9';
-    ctx.fillRect(-1.2, -wid / 2 + 0.15, 2.4, wid - 0.3);
-  }
-
-  // Flashing blue lights (emergency) or orange beacon (garbage truck)
-  if (vehicle.isEmergency && blink) {
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.arc(len / 2 - 1.6, 0, 1.6, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (vehicle.type === 'garbage' && blink) {
-    ctx.fillStyle = '#fb923c';
-    ctx.beginPath();
-    ctx.arc(len / 2 - 1.5, 0, 1.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  ctx.restore();
 }

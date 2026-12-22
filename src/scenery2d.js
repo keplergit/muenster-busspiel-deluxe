@@ -1,0 +1,528 @@
+/**
+ * Houses, trees and landmarks for the side view. Everything is painted once into a sprite
+ * (plus a second one with the lit windows for the evening) and only copied afterwards.
+ * Units: centimetres, ground at y = 0, centred on x = 0.
+ */
+import { circle, fillRR, FONT, makeCanvas, poly, rr, shade, vGrad } from './draw2d.js';
+import { makeRng } from './rng.js';
+
+function bricks(g, x, y, w, h, color) {
+  g.fillStyle = vGrad(g, y, y + h, shade(color, 0.08), color, shade(color, -0.1));
+  g.fillRect(x, y, w, h);
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  const rnd = makeRng(Math.round(x * 3 + y * 7 + w));
+  for (let i = 0; i < (w * h) / 900; i++) {
+    const row = Math.floor((rnd() * h) / 10);
+    const bx = x + Math.floor((rnd() * w) / 26) * 26 + (row % 2) * 13;
+    g.fillStyle = rnd() > 0.5 ? 'rgba(255,220,190,.13)' : 'rgba(60,10,0,.14)';
+    g.fillRect(bx, y + row * 10, 24, 8.5);
+  }
+  g.strokeStyle = 'rgba(255,235,215,.13)';
+  g.lineWidth = 1.2;
+  g.beginPath();
+  for (let q = y; q < y + h; q += 10) {
+    g.moveTo(x, q);
+    g.lineTo(x + w, q);
+  }
+  g.stroke();
+  g.restore();
+}
+
+function win(g, l, x, y, w, h, { frame = '#ffffff', sill = true, flowers = 0, lit = true, bars = 1 } = {}) {
+  if (sill) g.fillStyle = 'rgba(0,0,0,.18)', g.fillRect(x - 3, y + 4, w + 10, h + 4);
+  g.fillStyle = frame;
+  g.fillRect(x - 6, y - 6, w + 12, h + 12);
+  g.fillStyle = vGrad(g, y, y + h, '#5d8097', '#a9cbdc');
+  g.fillRect(x, y, w, h);
+  g.fillStyle = 'rgba(255,255,255,.75)'; // curtains
+  poly(g, [[x, y], [x + w * 0.3, y], [x + w * 0.14, y + h], [x, y + h]], 'rgba(255,255,255,.6)');
+  poly(g, [[x + w, y], [x + w * 0.7, y], [x + w * 0.86, y + h], [x + w, y + h]], 'rgba(255,255,255,.6)');
+  g.fillStyle = frame;
+  for (let i = 1; i <= bars; i++) g.fillRect(x + (w * i) / (bars + 1) - 2.5, y, 5, h);
+  g.fillRect(x, y + h * 0.36, w, 4.5);
+  if (sill) g.fillRect(x - 10, y + h + 5, w + 20, 7);
+  if (flowers) {
+    fillRR(g, x - 6, y + h - 2, w + 12, 16, 4, '#8a5a34');
+    const cols = [['#ef4e6e', '#ff8fa5'], ['#ffcf33', '#ff9a1f'], ['#a55bd6', '#e8a6ff']][flowers % 3];
+    for (let i = 0; i < w / 9; i++) circle(g, x + i * 9 + 3, y + h - 5 - (i % 3) * 4, 6, i % 4 === 3 ? '#4d9c3f' : cols[i % 2]);
+  }
+  if (lit && l) {
+    l.fillStyle = '#ffd98a';
+    l.fillRect(x, y, w, h);
+    l.fillStyle = 'rgba(120,70,20,.55)';
+    for (let i = 1; i <= bars; i++) l.fillRect(x + (w * i) / (bars + 1) - 2.5, y, 5, h);
+    l.fillRect(x, y + h * 0.36, w, 4.5);
+  }
+}
+
+function door(g, x, w, h, color) {
+  g.fillStyle = '#f3efe6';
+  g.fillRect(x - w / 2 - 8, -h - 8, w + 16, h + 8);
+  g.fillStyle = vGrad(g, -h, 0, shade(color, 0.12), shade(color, -0.2));
+  g.fillRect(x - w / 2, -h, w, h);
+  g.fillStyle = 'rgba(200,230,245,.85)';
+  rr(g, x - w * 0.26, -h * 0.86, w * 0.52, h * 0.36, 5);
+  g.fill();
+  circle(g, x + w * 0.34, -h * 0.43, 4, '#ffd98a');
+  g.fillStyle = '#b9b3a8';
+  g.fillRect(x - w / 2 - 16, -9, w + 32, 9);
+}
+
+function tiles(g, pts, color) {
+  poly(g, pts, color);
+  g.save();
+  g.beginPath();
+  pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.clip();
+  const ys = pts.map((p) => p[1]);
+  const xs = pts.map((p) => p[0]);
+  const top = Math.min(...ys);
+  const bot = Math.max(...ys);
+  for (let y = top; y < bot; y += 15) {
+    g.fillStyle = 'rgba(0,0,0,.16)';
+    g.fillRect(Math.min(...xs), y, Math.max(...xs) - Math.min(...xs), 3);
+  }
+  g.fillStyle = vGrad(g, top, bot, 'rgba(255,255,255,.16)', 'rgba(0,0,0,.12)');
+  g.fillRect(Math.min(...xs), top, Math.max(...xs) - Math.min(...xs), bot - top);
+  g.restore();
+}
+
+const sign = (g, text, x, y, w, h, bg, fg, size) => {
+  fillRR(g, x - w / 2, y - h / 2, w, h, 8, bg);
+  g.fillStyle = fg;
+  g.font = `900 ${size}px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, x, y + 2, w - 14);
+};
+
+function tree(g, x, h, seed, greens = ['#2f7a35', '#4c9e42', '#76bd55']) {
+  const rnd = makeRng(seed);
+  poly(g, [[x - 15, 0], [x - 9, -h * 0.55], [x + 9, -h * 0.55], [x + 17, 0]], '#6e5138');
+  g.strokeStyle = '#6e5138';
+  g.lineWidth = 9;
+  for (const s of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(x, -h * 0.4);
+    g.lineTo(x + s * h * 0.14, -h * 0.62);
+    g.stroke();
+  }
+  const R = h * 0.3;
+  for (const [layer, col] of greens.entries()) {
+    for (let i = 0; i < 16; i++) {
+      const a = rnd() * 6.3;
+      const d = Math.sqrt(rnd()) * R * (1 - layer * 0.17);
+      circle(g, x + Math.cos(a) * d * 1.08 - layer * R * 0.12, -h * 0.68 + Math.sin(a) * d * 0.95 - layer * R * 0.16, R * (0.36 - layer * 0.07), col);
+    }
+  }
+}
+
+function hedge(g, x0, x1, h, color = '#3c8a3b') {
+  fillRR(g, x0, -h, x1 - x0, h + 4, 12, color);
+  const rnd = makeRng(Math.round(x0 + x1 * 3 + 5000));
+  for (let x = x0 + 8; x < x1 - 4; x += 9) circle(g, x, -h + 3 + rnd() * h * 0.6, 7 + rnd() * 5, rnd() > 0.5 ? shade(color, 0.14) : shade(color, -0.1));
+}
+
+const HOUSES = {
+  // Red brick with the gable to the street: typical Münsterland
+  gable(g, l, v) {
+    const wall = ['#a5492f', '#8d4436', '#bb7249'][v % 3];
+    bricks(g, -330, -520, 660, 520, wall);
+    g.save();
+    g.beginPath();
+    g.moveTo(-330, -518);
+    g.lineTo(0, -860);
+    g.lineTo(330, -518);
+    g.clip();
+    bricks(g, -330, -860, 660, 345, wall);
+    g.restore();
+    g.fillStyle = '#6b3a2b';
+    fillRR(g, 130, -850, 60, 150, 4, '#8d3f2a');
+    poly(g, [[-372, -490], [0, -900], [372, -490], [338, -480], [0, -846], [-338, -480]], '#5c3a32');
+    win(g, l, -45, -680, 90, 110, { flowers: 0 });
+    for (const x of [-250, -50, 150]) win(g, l, x, -450, 100, 120, { flowers: x === -50 ? 0 : 1, lit: x !== 150 });
+    win(g, l, -260, -210, 120, 130, { flowers: 2, bars: 2 });
+    win(g, l, 140, -210, 120, 130, { flowers: 2, bars: 2 });
+    door(g, 0, 100, 215, ['#2d6a4a', '#1f5f91', '#7a3a8c'][v % 3]);
+    hedge(g, -440, -90, 62);
+    hedge(g, 90, 440, 62);
+  },
+  // Long side to the street, dormers and a dark roof
+  eaves(g, l, v) {
+    fillRR(g, -300, -800, 70, 160, 4, '#8d3f2a');
+    tiles(g, [[-470, -470], [-400, -740], [400, -740], [470, -470]], ['#47525e', '#8f3b28', '#3d4a45'][v % 3]);
+    bricks(g, -430, -475, 860, 475, ['#b8663f', '#a5523a', '#c98d5e'][v % 3]);
+    for (const x of [-250, 150]) {
+      poly(g, [[x - 30, -520], [x - 30, -640], [x + 50, -700], [x + 130, -640], [x + 130, -520]], '#f3efe6');
+      poly(g, [[x - 48, -630], [x + 50, -716], [x + 148, -630], [x + 130, -622], [x + 50, -690], [x - 30, -622]], '#333c46');
+      win(g, l, x, -620, 100, 88);
+    }
+    for (const x of [-370, -190, 70, 260]) win(g, l, x, -425, 110, 120, { flowers: 3, lit: x !== 70 });
+    for (const x of [-370, 260]) win(g, l, x, -200, 120, 120, { flowers: 1, bars: 2 });
+    win(g, l, -190, -200, 120, 120, { bars: 2, lit: false });
+    door(g, 90, 110, 215, ['#a33327', '#2d6a4a', '#1f5f91'][v % 3]);
+    g.fillStyle = '#ffffff';
+    for (let x = -470; x < 480; x += 26) {
+      if (x > 10 && x < 170) continue;
+      poly(g, [[x, 0], [x, -72], [x + 7, -84], [x + 14, -72], [x + 14, 0]], '#ffffff');
+    }
+    g.fillRect(-470, -58, 480, 8);
+    g.fillRect(172, -58, 300, 8);
+  },
+  // Bright plastered house
+  plaster(g, l, v) {
+    const [top, bottom, shutter, doorColor] = [
+      ['#fff3da', '#f0dcb4', '#3f7f56', '#1f5f91'], ['#e6f0f6', '#cbdde8', '#33618f', '#a33327'], ['#fbdccb', '#f0c3ac', '#7b5239', '#2d6a4a']
+    ][v % 3];
+    fillRR(g, 170, -830, 62, 160, 4, '#a5492f');
+    tiles(g, [[-400, -540], [-250, -780], [250, -780], [400, -540]], '#a83d26');
+    g.fillStyle = vGrad(g, -545, 0, top, bottom);
+    g.fillRect(-350, -545, 700, 545);
+    g.fillStyle = shade(bottom, -0.16);
+    g.fillRect(-350, -34, 700, 34);
+    for (const x of [-280, -60, 160]) {
+      win(g, l, x, -480, 110, 125, { flowers: 1 });
+      g.fillStyle = shutter;
+      g.fillRect(x - 40, -486, 32, 137);
+      g.fillRect(x + 118, -486, 32, 137);
+    }
+    win(g, l, -280, -225, 130, 130, { bars: 2, flowers: 2 });
+    win(g, l, 160, -225, 130, 130, { bars: 2, lit: false, flowers: 2 });
+    door(g, 0, 110, 220, doorColor);
+    hedge(g, -400, -100, 50, '#4a9a45');
+    circle(g, 330, -40, 46, '#c8407a');
+    circle(g, 370, -30, 36, '#d95a90');
+  },
+  // Flats as in Kinderhaus-Brüningheide
+  flats(g, l) {
+    g.fillStyle = vGrad(g, -1130, 0, '#eee7da', '#d8cfbe');
+    g.fillRect(-470, -1130, 940, 1130);
+    g.fillStyle = '#5b6771';
+    g.fillRect(-484, -1150, 968, 26);
+    g.fillStyle = '#e0a13a';
+    g.fillRect(-70, -1126, 140, 1126);
+    for (let f = 0; f < 4; f++) {
+      const y = -1070 + f * 262;
+      win(g, l, -40, y + 10, 80, 150, { frame: '#ffffff', sill: false, lit: f !== 1 });
+      for (const [i, x] of [-420, 130].entries()) {
+        win(g, l, x + 10, y, 120, 160, { lit: (f + i) % 3 !== 0, sill: false });
+        win(g, l, x + 170, y, 100, 160, { lit: (f + i) % 2 === 0, sill: false });
+        g.fillStyle = 'rgba(0,0,0,.14)';
+        g.fillRect(x - 6, y + 176, 306, 20);
+        fillRR(g, x - 10, y + 98, 310, 84, 5, ['#4f9fd1', '#e2674a', '#6fb35a', '#e0a13a'][f]);
+        for (let k = 0; k < 7; k++) circle(g, x + 20 + k * 42, y + 96, 9, k % 2 ? '#ef4e6e' : '#4d9c3f');
+      }
+    }
+    door(g, 0, 120, 200, '#35506b');
+    hedge(g, -480, -90, 60);
+    hedge(g, 90, 480, 60);
+  },
+  // Gabled merchants' houses with arcades, as on the Prinzipalmarkt
+  market(g, l) {
+    for (const [i, x] of [-300, 0, 300].entries()) {
+      const col = ['#d9c39a', '#c9a987', '#e3d3b0'][i];
+      const top = [-930, -1010, -900][i];
+      g.fillStyle = vGrad(g, top, 0, shade(col, 0.12), col);
+      g.fillRect(x - 146, -640, 292, 640);
+      // Stepped gable
+      for (let s = 0; s < 5; s++) {
+        const w = 292 - s * 58;
+        const y = -640 + (s + 1) * ((top + 640) / 5);
+        g.fillStyle = vGrad(g, top, -600, shade(col, 0.16), col);
+        g.fillRect(x - w / 2, y, w, -600 - y);
+        g.fillStyle = '#8f7a5a';
+        g.fillRect(x - w / 2 - 4, y - 7, w + 8, 9);
+      }
+      circle(g, x, top + 95, 22, '#8f7a5a');
+      circle(g, x, top + 95, 16, '#5d8097');
+      for (const y of [-560, -400]) {
+        for (const q of [-112, -34, 44]) win(g, l, x + q, y, 68, 110, { sill: false, lit: (q + y + i) % 3 !== 0 });
+      }
+      g.fillStyle = '#8f7a5a';
+      g.fillRect(x - 146, -262, 292, 10);
+      for (const q of [-73, 73]) {
+        g.fillStyle = '#4b4238';
+        g.beginPath();
+        g.moveTo(x + q - 58, 0);
+        g.lineTo(x + q - 58, -170);
+        g.arc(x + q, -170, 58, Math.PI, 0);
+        g.lineTo(x + q + 58, 0);
+        g.fill();
+        l.fillStyle = 'rgba(255,217,138,.75)';
+        l.beginPath();
+        l.moveTo(x + q - 50, 0);
+        l.lineTo(x + q - 50, -165);
+        l.arc(x + q, -165, 50, Math.PI, 0);
+        l.lineTo(x + q + 50, 0);
+        l.fill();
+        fillRR(g, x + q - 40, -120, 80, 100, 4, ['#7fb7d4', '#e7b96a'][q > 0 ? 1 : 0]);
+      }
+    }
+  }
+};
+
+const LANDMARKS = {
+  church(g, l) {
+    tiles(g, [[-120, -640], [-60, -900], [560, -900], [620, -640]], '#4b5560');
+    bricks(g, -90, -645, 680, 645, '#a5492f');
+    for (const x of [60, 220, 380, 510]) {
+      for (const c of [g, l]) {
+        c.fillStyle = c === g ? vGrad(g, -520, -160, '#4a6fc0', '#c04a6e') : '#ffcf70';
+        c.beginPath();
+        c.moveTo(x - 32, -160);
+        c.lineTo(x - 32, -440);
+        c.quadraticCurveTo(x - 30, -500, x, -530);
+        c.quadraticCurveTo(x + 30, -500, x + 32, -440);
+        c.lineTo(x + 32, -160);
+        c.fill();
+      }
+    }
+    bricks(g, -380, -1250, 300, 1250, '#97402a');
+    poly(g, [[-400, -1245], [-230, -1800], [-60, -1245]], '#3f7f72');
+    g.fillStyle = '#d9b13a';
+    g.fillRect(-234, -1870, 8, 80);
+    g.fillRect(-254, -1848, 48, 8);
+    circle(g, -230, -1090, 70, '#f7f3e6');
+    circle(g, -230, -1090, 60, '#17324d');
+    g.strokeStyle = '#ffd98a';
+    g.lineWidth = 9;
+    g.beginPath();
+    g.moveTo(-230, -1136);
+    g.lineTo(-230, -1090);
+    g.lineTo(-198, -1074);
+    g.stroke();
+    for (const y of [-900, -660]) for (const x of [-275, -185]) fillRR(g, x - 22, y, 44, 130, 22, '#2a2320');
+    door(g, -230, 150, 270, '#5a3a22');
+  },
+  hbf(g, l) {
+    g.fillStyle = vGrad(g, -760, 0, '#eef3f7', '#c8d3dc');
+    g.fillRect(-900, -640, 1800, 640);
+    fillRR(g, -960, -700, 1920, 70, 10, '#2c4a68');
+    for (let x = -860; x < 860; x += 124) {
+      g.fillStyle = vGrad(g, -600, -230, '#5fa0c6', '#c5e4f2');
+      g.fillRect(x, -600, 110, 370);
+      g.fillStyle = 'rgba(255,255,255,.35)';
+      poly(g, [[x + 20, -600], [x + 50, -600], [x + 20, -230], [x - 0, -230]], 'rgba(255,255,255,.35)');
+      l.fillStyle = '#ffe3a0';
+      l.fillRect(x, -600, 110, 370);
+    }
+    g.fillStyle = '#334a5e';
+    g.fillRect(-900, -215, 1800, 215);
+    for (let x = -700; x < 700; x += 230) {
+      fillRR(g, x, -190, 180, 190, 4, '#9fcbe0');
+      l.fillStyle = '#ffe3a0';
+      l.fillRect(x, -190, 180, 190);
+    }
+    sign(g, 'DB', -300, -770, 150, 100, '#ffffff', '#e0291c', 82);
+    sign(g, 'Münster Hbf', 130, -770, 620, 100, '#17324d', '#ffffff', 82);
+  },
+  idenbrock(g, l) {
+    bricks(g, -760, -560, 1520, 560, '#b8663f');
+    g.fillStyle = '#e8edf1';
+    g.fillRect(-780, -590, 1560, 40);
+    for (let x = -690; x < 640; x += 190) win(g, l, x, -500, 130, 110, { bars: 2, lit: (x / 10) % 3 !== 0 });
+    const shops = [['BÄCKER', '#e2452f'], ['EIS', '#f08ab6'], ['BÜCHER', '#2f8f57'], ['OBST', '#e59a1c']];
+    shops.forEach(([name, col], i) => {
+      const x = -565 + i * 375;
+      fillRR(g, x - 160, -250, 320, 235, 4, '#bfe0ee');
+      l.fillStyle = '#ffe3a0';
+      l.fillRect(x - 160, -250, 320, 235);
+      for (let k = 0; k < 8; k++) poly(g, [[x - 176 + k * 44, -330], [x - 132 + k * 44, -330], [x - 132 + k * 44, -262], [x - 154 + k * 44, -246], [x - 176 + k * 44, -262]], k % 2 ? '#ffffff' : col);
+      sign(g, name, x, -358, 250, 50, '#fffaf0', '#17324d', 38);
+      for (let k = 0; k < 5; k++) circle(g, x - 120 + k * 58, -44, 24, [col, '#ffd200', '#4d9c3f'][k % 3]);
+    });
+  },
+  school(g, l) {
+    bricks(g, -800, -610, 1600, 610, '#a8573a');
+    g.fillStyle = '#47525e';
+    g.fillRect(-830, -650, 1660, 48);
+    for (let x = -740; x < 700; x += 205) {
+      if (Math.abs(x + 80) < 110) continue;
+      for (const y of [-540, -290]) win(g, l, x, y, 150, 150, { bars: 2, lit: (x + y) % 3 !== 0 });
+    }
+    fillRR(g, -150, -380, 300, 380, 6, '#f3efe6');
+    door(g, 0, 190, 260, '#e59a1c');
+    sign(g, 'SCHULE', 0, -330, 260, 70, '#1463b8', '#ffffff', 58);
+    circle(g, 0, -530, 56, '#ffffff');
+    circle(g, 0, -530, 48, '#17324d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(-4, -566, 8, 40);
+    g.fillRect(-4, -534, 30, 7);
+    // Hopscotch colours on the wall
+    ['#e2452f', '#ffb01f', '#42c06a', '#38a8f0'].forEach((c, i) => circle(g, -690 + i * 70, -60, 24, c));
+  },
+  charger(g) {
+    fillRR(g, -640, -560, 1280, 60, 10, '#0a66b7');
+    for (const x of [-600, 0, 600]) {
+      g.fillStyle = '#5b6771';
+      g.fillRect(x - 16, -510, 32, 510);
+    }
+    fillRR(g, -560, -470, 520, 420, 8, '#dfe6ec');
+    for (let y = -450; y < -60; y += 34) {
+      g.fillStyle = '#c1ccd5';
+      g.fillRect(-552, y, 504, 5);
+    }
+    sign(g, 'BUS-DEPOT', -300, -530, 380, 50, '#0a66b7', '#ffffff', 40);
+    fillRR(g, 210, -260, 150, 260, 14, '#f4f7f9');
+    fillRR(g, 228, -238, 114, 70, 8, '#17324d');
+    poly(g, [[300, -160], [256, -92], [284, -92], [272, -40], [320, -112], [290, -112]], '#42c06a');
+    sign(g, 'STROM', 300, -530, 260, 50, '#42c06a', '#ffffff', 40);
+  },
+  bakery(g, l) {
+    tiles(g, [[-440, -500], [-330, -760], [330, -760], [440, -500]], '#8d3f2a');
+    g.fillStyle = vGrad(g, -505, 0, '#fff0cf', '#f0d7a4');
+    g.fillRect(-400, -505, 800, 505);
+    for (const x of [-300, -60, 180]) win(g, l, x, -450, 120, 110, { flowers: 1 });
+    fillRR(g, -350, -240, 420, 200, 6, '#bfe0ee');
+    l.fillStyle = '#ffe3a0';
+    l.fillRect(-350, -240, 420, 200);
+    for (let k = 0; k < 6; k++) {
+      g.fillStyle = ['#c98a3f', '#b87430', '#dba55c'][k % 3];
+      g.beginPath();
+      g.ellipse(-310 + k * 68, -66, 29, 17, 0, 0, 7);
+      g.fill();
+    }
+    door(g, 210, 120, 220, '#8a4b1f');
+    for (let k = 0; k < 14; k++) poly(g, [[-370 + k * 53, -330], [-317 + k * 53, -330], [-317 + k * 53, -256], [-343 + k * 53, -238], [-370 + k * 53, -256]], k % 2 ? '#ffffff' : '#e2452f');
+    // Big pretzel sign
+    g.strokeStyle = '#a5642a';
+    g.lineWidth = 22;
+    g.beginPath();
+    g.arc(-42, -596, 40, 0.7, 5.4);
+    g.arc(42, -596, 40, 4, 8.7);
+    g.stroke();
+  },
+  station(g, l) {
+    tiles(g, [[-620, -430], [-540, -640], [540, -640], [620, -430]], '#47525e');
+    bricks(g, -560, -435, 1120, 435, '#b8663f');
+    for (const x of [-480, -300, 180, 360]) win(g, l, x, -330, 120, 210, { bars: 2 });
+    fillRR(g, -130, -520, 260, 520, 4, '#f3efe6');
+    door(g, 0, 160, 270, '#35506b');
+    circle(g, 0, -420, 62, '#ffffff');
+    circle(g, 0, -420, 54, '#17324d');
+    g.fillStyle = '#fff';
+    g.fillRect(-4, -460, 8, 44);
+    g.fillRect(-4, -424, 32, 8);
+    sign(g, 'BAHNHOF', 0, -560, 360, 66, '#1463b8', '#ffffff', 54);
+  },
+  park(g) {
+    tree(g, -520, 760, 5);
+    tree(g, 560, 840, 9, ['#3c7d2c', '#62a63c', '#96cc58']);
+    tree(g, 380, 560, 13);
+    // Slide and swing
+    g.strokeStyle = '#e2452f';
+    g.lineWidth = 16;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-250, 0);
+    g.lineTo(-250, -250);
+    g.moveTo(-190, 0);
+    g.lineTo(-190, -250);
+    for (let y = -40; y > -240; y -= 44) {
+      g.moveTo(-250, y);
+      g.lineTo(-190, y);
+    }
+    g.stroke();
+    g.strokeStyle = '#ffd200';
+    g.lineWidth = 26;
+    g.beginPath();
+    g.moveTo(-205, -245);
+    g.quadraticCurveTo(-90, -190, -40, -70);
+    g.quadraticCurveTo(-20, -22, 40, -20);
+    g.stroke();
+    poly(g, [[-270, -250], [-220, -330], [-170, -250]], '#1b7fd1');
+    g.strokeStyle = '#1b7fd1';
+    g.lineWidth = 14;
+    g.beginPath();
+    g.moveTo(90, 0);
+    g.lineTo(130, -270);
+    g.lineTo(300, -270);
+    g.lineTo(340, 0);
+    g.stroke();
+    g.strokeStyle = '#5b6771';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(180, -268);
+    g.lineTo(164, -80);
+    g.moveTo(240, -268);
+    g.lineTo(224, -80);
+    g.stroke();
+    fillRR(g, 154, -84, 80, 12, 5, '#e2452f');
+  }
+};
+
+/** [widthM, heightM] of each sprite */
+const SIZE = {
+  gable: [9.6, 9.4], eaves: [10.2, 8.4], plaster: [9, 8.6], flats: [10.4, 11.8], market: [9.6, 10.6],
+  church: [13.6, 19], hbf: [20, 8.6], idenbrock: [16.2, 6.4], school: [17, 6.8], charger: [13.6, 6], bakery: [9.6, 8], station: [13, 7], park: [15.4, 9.2],
+  tree1: [6, 8], tree2: [6.6, 8.6], tree3: [5.4, 7], bush: [3.6, 1.6], lamp: [2.6, 7], bikes: [4.4, 1.5]
+};
+
+const SMALL = {
+  tree1: (g) => tree(g, 0, 740, 3),
+  tree2: (g) => tree(g, 0, 800, 11, ['#3c7d2c', '#62a63c', '#96cc58']),
+  tree3: (g) => tree(g, 0, 640, 17, ['#2a6f45', '#3f9058', '#69b477']),
+  bush(g) {
+    [[-90, 48, '#3c8a3b'], [-40, 66, '#4a9a45'], [20, 58, '#3c8a3b'], [80, 46, '#4a9a45']].forEach(([x, r, c]) => circle(g, x, -r * 0.7, r, c));
+    for (let i = 0; i < 12; i++) circle(g, -120 + i * 21, -26 - ((i * 37) % 58), 6.5, ['#ff8fa5', '#ffffff', '#ffcf33'][i % 3]);
+  },
+  lamp(g, l) {
+    g.fillStyle = '#3a4650';
+    g.fillRect(-7, -640, 14, 640);
+    g.fillRect(-12, -80, 24, 80);
+    g.fillRect(-7, -650, 100, 11);
+    fillRR(g, 52, -648, 62, 15, 6, '#56636e');
+    fillRR(l, 56, -636, 54, 9, 4, '#fff1c0');
+  },
+  bikes(g) {
+    ['#1b7fd1', '#e2452f', '#2f8f57'].forEach((c, i) => {
+      const x = -120 + i * 105;
+      g.strokeStyle = '#1b2027';
+      g.lineWidth = 5;
+      for (const q of [-44, 44]) {
+        g.beginPath();
+        g.arc(x + q, -34, 31, 0, 7);
+        g.stroke();
+      }
+      g.strokeStyle = c;
+      g.lineWidth = 6;
+      g.beginPath();
+      g.moveTo(x - 44, -34);
+      g.lineTo(x - 4, -36);
+      g.lineTo(x + 30, -84);
+      g.lineTo(x - 18, -84);
+      g.lineTo(x - 4, -36);
+      g.moveTo(x + 44, -34);
+      g.lineTo(x + 28, -104);
+      g.stroke();
+    });
+  }
+};
+
+export const HOUSE_KINDS = Object.keys(HOUSES);
+export const spriteWidth = (kind) => SIZE[kind][0];
+const cache = new Map();
+
+/** pxm = device pixels per metre; the variant only changes the colours of houses */
+export function getSprite(kind, pxm, variant = 0) {
+  const key = `${kind}_${variant}_${pxm.toFixed(1)}`;
+  if (cache.has(key)) return cache.get(key);
+  if (cache.size > 110) cache.clear();
+  const [w, h] = SIZE[kind];
+  const make = () => {
+    const c = makeCanvas(w * pxm, h * pxm);
+    const g = c.getContext('2d');
+    g.translate(c.width / 2, c.height - 0.1 * pxm);
+    g.scale(pxm / 100, pxm / 100);
+    return [c, g];
+  };
+  const [day, g] = make();
+  const [lights, l] = make();
+  (HOUSES[kind] || LANDMARKS[kind] || SMALL[kind])(g, l, variant);
+  const sprite = { day, lights, w, h };
+  cache.set(key, sprite);
+  return sprite;
+}

@@ -178,26 +178,9 @@ export const ROUTES = [
   }
 ];
 
+/** All lengths in metres. The front section (with the front door) is identical for every bus. */
 export const BUS_TYPES = {
-  ebus: {
-    id: 'ebus',
-    label: 'E-Bus',
-    isElectric: true,
-    isGelenk: false,
-    accentColor: '#22c55e'
-  },
-  gelenk: {
-    id: 'gelenk',
-    label: 'Gelenkbus',
-    isElectric: false,
-    isGelenk: true,
-    accentColor: '#0ea5e9'
-  },
-  solo: {
-    id: 'solo',
-    label: 'Solo-Bus',
-    isElectric: false,
-    isGelenk: false,
-    accentColor: '#0284c7'
-  }
+  ebus: { id: 'ebus', label: 'E-Bus', isElectric: true, isGelenk: false, lengthM: 12, seats: 10 },
+  gelenk: { id: 'gelenk', label: 'Gelenkbus', isElectric: false, isGelenk: true, lengthM: 18, seats: 14 },
+  solo: { id: 'solo', label: 'Solo-Bus', isElectric: false, isGelenk: false, lengthM: 12, seats: 10 }
 };
