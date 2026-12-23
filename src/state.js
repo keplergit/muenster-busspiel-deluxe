@@ -13,8 +13,11 @@ export const state = {
   busType: 'ebus',
   routeIdx: 0,
   livery: 'ms',
+  tyre: 'road',
+  rim: 'steel',
 
   // Depot fun
+  workshop: false, // choosing tyres and rims
   washing: false,
   charging: false,
   batteryPct: 92,

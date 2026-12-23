@@ -4,6 +4,7 @@ import { BODY, busSpec } from './busSpec.js';
 import { liveryById, paintBusLabel, paintBusSide } from './liveries.js';
 import { drawHead } from './people2d.js';
 import { DRIVER } from './people.js';
+import { drawBusWheel } from './wheels.js';
 import { circle, fillRR, FONT, glow, makeCanvas, rr, shade, vGrad } from './draw2d.js';
 
 const TOP = -BODY.roof * 100;
@@ -11,7 +12,7 @@ const SKIRT = -BODY.skirt * 100;
 const WIN_T = -BODY.winTop * 100;
 const WIN_B = -BODY.winBottom * 100;
 const H = SKIRT - TOP;
-const WHEEL_R = 50;
+export const WHEEL_R = 50;
 
 function bodyPath(ctx, len) {
   ctx.beginPath();
@@ -178,7 +179,7 @@ export function drawBus(ctx, o) {
   ctx.fill();
 
   ctx.save();
-  ctx.translate(0, (o.kneel || 0) * 7 + (o.bounce || 0));
+  ctx.translate(0, (o.kneel || 0) * 7 + (o.bounce || 0) - (o.lift || 0));
   if (o.pitch) {
     ctx.translate(-len / 2, 0);
     ctx.rotate(o.pitch);
@@ -239,6 +240,19 @@ export function drawBus(ctx, o) {
     seat(s.d, false);
     if (aboard[i]) drawSeated(ctx, aboard[i], -s.d * 100 + 4, t);
   });
+  for (const a of spec.axles) {
+    ctx.fillStyle = '#12171c';
+    ctx.beginPath();
+    ctx.arc(-a * 100, -WHEEL_R, 64, Math.PI, 0);
+    ctx.lineTo(-a * 100 + 64, 0);
+    ctx.lineTo(-a * 100 - 64, 0);
+    ctx.fill();
+    // Brake disc and wheel bolts, only visible while a wheel is off
+    circle(ctx, -a * 100, -WHEEL_R, 27, '#56616b');
+    circle(ctx, -a * 100, -WHEEL_R, 24, '#8d98a2');
+    circle(ctx, -a * 100, -WHEEL_R, 14, '#4a545d');
+    for (let i = 0; i < 6; i++) circle(ctx, -a * 100 + Math.sin(i * 1.047) * 9, -WHEEL_R + Math.cos(i * 1.047) * 9, 2.2, '#dfe6eb');
+  }
   if (!o.noDriver) {
     drawSeated(ctx, DRIVER, -168, t);
     ctx.strokeStyle = '#1c2731';
@@ -306,7 +320,7 @@ export function drawBus(ctx, o) {
   ctx.restore();
 
   // Wheels stay on the road
-  for (const a of spec.axles) drawWheel(ctx, -a * 100, -WHEEL_R, WHEEL_R, o.wheel || 0);
+  if (!o.noWheels) for (const a of spec.axles) drawBusWheel(ctx, -a * 100, 0, WHEEL_R, o.wheel || 0, o.tyre, o.rim);
 
   if (o.honk > 0) {
     ctx.strokeStyle = '#ffd200';
@@ -327,6 +341,7 @@ function drawSeated(ctx, p, x, t) {
   drawHead(ctx, p, x + 2, y - 4, 19, 'side', t);
 }
 
+/** Plain wheel for all other vehicles. */
 export function drawWheel(ctx, x, y, r, angle, hub = '#0a66b7') {
   circle(ctx, x, y, r, '#191c20');
   circle(ctx, x, y, r * 0.84, '#2b3036');
@@ -359,7 +374,7 @@ export function drawHeadlights(ctx, strong) {
 }
 
 /** Bus portrait for buttons and gifts. */
-export function drawBusPicture(canvas, { type, livery, line }) {
+export function drawBusPicture(canvas, { type, livery, line, tyre, rim }) {
   const r = canvas.getBoundingClientRect();
   const w = canvas.offsetWidth || r.width;
   const h = canvas.offsetHeight || r.height;
@@ -373,5 +388,5 @@ export function drawBusPicture(canvas, { type, livery, line }) {
   g.translate(canvas.width / 2, canvas.height * 0.5 + 172 * k);
   g.scale(k, k);
   g.translate(len / 2, 0);
-  drawBus(g, { type, livery, line, facing: 1 });
+  drawBus(g, { type, livery, line, tyre, rim, facing: 1 });
 }

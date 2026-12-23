@@ -11,6 +11,7 @@ import { fillIcons, ICONS } from './icons.js';
 import { confetti, flyStar, resizeFx, setIris, stepFx } from './fx.js';
 import { clamp } from './rng.js';
 import { drawBusPicture } from './bus2d.js';
+import { drawWheelPicture, RIMS, rimById, TYRES, tyreById } from './wheels.js';
 import { DepotView } from './depotView.js';
 import { Renderer2D } from './renderer2d.js';
 import { renderMinimap } from './minimap.js';
@@ -56,6 +57,8 @@ fillIcons();
 state.busType = progress.busType;
 state.routeIdx = Math.max(0, ROUTES.findIndex((r) => r.id === progress.lineId));
 state.livery = isUnlocked(liveryById(progress.livery)) ? progress.livery : 'ms';
+state.tyre = tyreById(progress.tyre).id;
+state.rim = rimById(progress.rim).id;
 state.trackMode = progress.trackMode;
 state.assist = progress.assist;
 state.night = Boolean(getRoute().isNightRoute);
@@ -120,6 +123,7 @@ async function setMode(mode) {
     save({ view });
     state.washing = false;
     state.charging = false;
+    showWorkshop(false);
     if (tripIsNew) {
       tripIsNew = false;
       resetTrip();
@@ -144,9 +148,13 @@ async function setMode(mode) {
 function resize() {
   resizeFx();
   depotView.resize();
+  // The free part of the screen lies between the display at the top and the dashboard.
   const inset = $('cockpit').offsetHeight;
-  renderer2d.resize(inset);
-  renderer3d?.resize(inset);
+  const hud = Math.round($('hud').getBoundingClientRect().bottom);
+  $('drive').style.setProperty('--hud', `${hud}px`);
+  renderer2d.resize(inset, hud);
+  renderer3d?.resize(inset, hud);
+  if (state.workshop) syncWheels();
 }
 window.addEventListener('resize', resize);
 
@@ -323,7 +331,7 @@ function openGift(livery) {
     gift.classList.add('open');
     chooseLivery(livery.id);
     $('giftName').textContent = livery.name;
-    drawBusPicture($('giftCanvas'), { type: state.busType, livery: livery.id, line: getRoute() });
+    drawBusPicture($('giftCanvas'), { ...busLook(), livery: livery.id });
     audio.fanfare();
     confetti(180);
     audio.say(`Hurra! Der ${livery.name}!`, 2);
@@ -406,12 +414,83 @@ function syncDepot() {
   $('depotStars').lastElementChild.textContent = progress.stars;
   $('btnWash').classList.toggle('on', state.washing);
   $('btnCharge').classList.toggle('on', state.charging);
-  $('btnCharge').classList.toggle('hidden', !getBus().isElectric);
+  $('btnCharge').classList.toggle('hidden', !getBus().isElectric || state.workshop);
   for (const card of all('.bus-card')) {
     card.classList.toggle('selected', card.dataset.bus === state.busType);
-    if (state.mode === 'depot') drawBusPicture(card.firstElementChild, { type: card.dataset.bus, livery: state.livery, line: getRoute() });
+    if (state.mode === 'depot') drawBusPicture(card.firstElementChild, { ...busLook(), type: card.dataset.bus });
   }
 }
+
+const busLook = () => ({ type: state.busType, livery: state.livery, tyre: state.tyre, rim: state.rim, line: getRoute() });
+
+// ---------------------------------------------------------------- wheel workshop
+
+/** One round button per tyre or rim, `key` = 'tyre' | 'rim'. */
+function wheelButtons(root, list, key) {
+  for (const item of list) {
+    const btn = document.createElement('button');
+    btn.className = 'wheel-btn';
+    btn.dataset[key] = item.id;
+    btn.setAttribute('aria-label', item.name);
+    btn.append(document.createElement('canvas'));
+    onTap(btn, () => {
+      audio.say(`${item.name}!`);
+      if (state[key] === item.id) {
+        depotView.spinWheels();
+        audio.spin();
+        return;
+      }
+      depotView.changeWheels();
+      state[key] = item.id;
+      save({ [key]: item.id });
+      audio.wrench();
+      syncWheels();
+    });
+    root.append(btn);
+  }
+}
+wheelButtons($('tyrePicker'), TYRES, 'tyre');
+wheelButtons($('rimPicker'), RIMS, 'rim');
+depotView.onFitted = () => audio.pop();
+
+/** Every button shows what the bus would look like: this tyre with the present rim and the other way round. */
+function syncWheels() {
+  for (const b of all('.wheel-btn')) {
+    const { tyre = state.tyre, rim = state.rim } = b.dataset;
+    b.classList.toggle('selected', tyre === state.tyre && rim === state.rim);
+    drawWheelPicture(b.firstElementChild, tyre, rim);
+  }
+}
+
+function showWorkshop(on) {
+  if (state.workshop === on) return;
+  state.workshop = on;
+  state.washing = false;
+  state.charging = false;
+  $('depotSheet').classList.toggle('hidden', on);
+  $('wheelSheet').classList.toggle('hidden', !on);
+  for (const id of ['btnWash', 'btnCharge', 'btnWheels']) $(id).classList.toggle('hidden', on);
+  depotView.resize();
+  syncDepot();
+  if (on) syncWheels();
+}
+function openWorkshop() {
+  audio.pop();
+  audio.say('Die Räder-Werkstatt! Such dir Reifen und Felgen aus.');
+  showWorkshop(true);
+}
+onTap($('btnWheels'), openWorkshop);
+onTap($('btnWheelsDone'), () => {
+  audio.star();
+  audio.say('Toll! Die neuen Räder sind dran.');
+  showWorkshop(false);
+});
+$('depotCanvas').addEventListener('pointerdown', (e) => {
+  if (state.workshop) {
+    depotView.spinWheels();
+    audio.spin();
+  } else if (depotView.wheelAt(e.clientX, e.clientY)) openWorkshop();
+});
 
 function chooseTrack(mode) {
   if (mode === state.trackMode) return;

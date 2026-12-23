@@ -23,14 +23,16 @@ export class Renderer2D {
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.layer = makeCanvas(2, 2); // near objects at night are darkened here before they are lit
     this.inset = 0;
+    this.top = 0;
     this.focus = 0.56;
     this.sky = null;
     this.drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random() }));
     this.topdown = new TopDown();
   }
 
-  resize(inset) {
+  resize(inset, top = 0) {
     this.inset = inset;
+    this.top = top;
     if (!fitCanvas(this.canvas)) return;
     this.layer.width = this.canvas.width;
     this.layer.height = this.canvas.height;
@@ -43,9 +45,27 @@ export class Renderer2D {
   render(dt) {
     if (this.canvas.width < 4) return;
     const dpr = this.canvas.dpr || 1;
-    if (state.trackMode === 'real') this.topdown.render(this.ctx, this.canvas.width, this.canvas.height, dpr, this.inset, dt);
+    if (state.trackMode === 'real') this.topdown.render(this.ctx, this.canvas.width, this.canvas.height, dpr, this.inset, this.top, dt);
     else this._side(dt, dpr);
     if (state.rain) this._rain(dt, dpr);
+  }
+
+  /**
+   * Zoom and proportions for the free part of the screen. A phone held upright is narrow and tall: the bus nearly fills
+   * the width, and road, pavement and houses grow with the height, so that the sky does not take up half of the screen.
+   */
+  _layout(W, base, dpr, len) {
+    const free = base - this.top * dpr;
+    const tall = clamp((free / W - 0.62) / 0.6, 0, 1);
+    const low = 1 - clamp((free / dpr - 200) / 250, 0, 1);
+    const share = len > 12 ? lerp(0.62, 0.93, tall) : lerp(0.46, 0.82, tall);
+    const pxm = Math.round(Math.min((W * share) / len, base / lerp(14.2, 10.6, low)) * 10) / 10;
+    const metres = free / pxm;
+    return {
+      pxm,
+      deep: clamp(1 + (metres - 12) * 0.077, 0.8, 1.6), // stretches everything that lies on the ground
+      grow: clamp(1 + (metres - 13) * 0.045, 1, 1.42) // size of houses, trees and towers
+    };
   }
 
   _side(dt, dpr) {
@@ -53,10 +73,13 @@ export class Renderer2D {
     const W = this.canvas.width;
     const base = this.canvas.height - this.inset * dpr + 10 * dpr; // lower edge of the scene
     const spec = busSpec(state.busType);
-    const pxm = Math.round(Math.min((W * (spec.len > 12 ? 0.6 : 0.44)) / spec.len, base / 14.2) * 10) / 10;
+    const { pxm, deep, grow } = this._layout(W, base, dpr, spec.len);
     const dir = state.reversed ? -1 : 1;
     // Bus a bit left of the centre so the child sees what is coming, in the middle while people board.
-    const want = state.halted ? 0.58 : 0.5;
+    // The whole bus stays in the picture, unless something important happens in front of it.
+    let want = Math.max(state.halted ? 0.58 : 0.5, (spec.len * pxm) / W + 0.02);
+    const ahead = this._ahead();
+    if (ahead) want = Math.min(want, 0.98 - ((ahead - FRONT_M) * pxm) / W);
     this.focus += (want - this.focus) * damp(1.4, dt);
     const frontX = dir > 0 ? W * this.focus : W * (1 - this.focus);
     const busX = frontX - dir * FRONT_M * pxm;
@@ -65,7 +88,7 @@ export class Renderer2D {
 
     /** Screen x of something `rel` metres ahead of the bus; `depth` < 1 moves slower (further away). */
     const X = (rel, depth = 1) => busX + dir * rel * pxm * depth;
-    const YY = (m) => base - m * pxm;
+    const YY = (m) => base - m * deep * pxm;
     const at = (c, x, y, k, fn, mirror = dir) => {
       c.save();
       c.translate(x, y);
@@ -87,23 +110,24 @@ export class Renderer2D {
         ? vGrad(ctx, 0, horizon, '#8798a8', '#b9c5ce', '#d3dbe0')
         : vGrad(ctx, 0, horizon, '#3d9be6', '#8fcdf6', '#e6f5fb');
     ctx.fillRect(0, 0, W, horizon + 2);
-    this._skyThings(ctx, W, horizon, pxm, tripM * dir, dt);
-    this._skyline(ctx, W, horizon, pxm, tripM * dir);
+    this._skyThings(ctx, W, horizon, pxm * grow, tripM * dir, dt, this.top * dpr);
+    this._skyline(ctx, W, horizon, pxm * grow, tripM * dir);
 
     // ---------------------------------------------------------- row of houses
     const trip = currentTrip();
     const spanM = W / pxm;
-    const houses = this._row(trip, tripM, spanM);
+    const houses = this._row(trip, tripM, spanM, grow);
+    const hs = 0.86 * grow;
     const trees = [];
     for (let k = Math.floor((tripM - spanM) / 11); k <= (tripM + spanM) / 11; k++) {
       const h = hash32('tree', k);
       const rel = k * 11 + (h % 5) - tripM;
       if (trip.stops.some((st) => Math.abs(st.at - tripM - rel) < 9)) continue;
-      trees.push([TREES[h % 3], X(rel, 0.92), 0.72 + (h % 20) / 100]);
+      trees.push([TREES[h % 3], X(rel, 0.92), (0.72 + (h % 20) / 100) * (1 + (grow - 1) * 0.6)]);
     }
     ctx.fillStyle = vGrad(ctx, YY(Y.house + 0.6), YY(Y.farWalk), '#7cbc5a', '#5da34a');
     ctx.fillRect(0, YY(Y.house + 0.5), W, pxm * 2);
-    for (const h of houses) sprite(ctx, h.kind, X(h.rel, 0.86), YY(Y.house), 0.86, false, h.variant);
+    for (const h of houses) sprite(ctx, h.kind, X(h.rel, 0.86), YY(Y.house), hs, false, h.variant);
     for (const [kind, x, k] of trees) sprite(ctx, kind, x, YY(Y.grass + 0.1), k);
     this._ground(ctx, W, YY, pxm, X, tripM);
     for (let k = Math.floor((tripM - spanM) / 28); k <= (tripM + spanM) / 28; k++) {
@@ -115,14 +139,14 @@ export class Renderer2D {
     if (night) {
       ctx.fillStyle = 'rgba(8,14,46,.56)';
       ctx.fillRect(0, 0, W, this.canvas.height);
-      for (const h of houses) sprite(ctx, h.kind, X(h.rel, 0.86), YY(Y.house), 0.86, true, h.variant);
+      for (const h of houses) sprite(ctx, h.kind, X(h.rel, 0.86), YY(Y.house), hs, true, h.variant);
       for (let k = Math.floor((tripM - spanM) / 28); k <= (tripM + spanM) / 28; k++) {
         const x = X(k * 28 + 9 - tripM) + 0.8 * pxm;
         sprite(ctx, 'lamp', X(k * 28 + 9 - tripM), YY(Y.farWalk + 0.35), 0.95, true);
-        glow(ctx, x, YY(Y.farWalk + 6.2), pxm * 1.6, '255,236,170', 0.85);
+        glow(ctx, x, YY(Y.farWalk + 0.35) - 5.85 * pxm, pxm * 1.6, '255,236,170', 0.85);
         ctx.save();
         ctx.translate(x, YY(Y.far));
-        ctx.scale(1, 0.24);
+        ctx.scale(1, 0.24 * deep);
         glow(ctx, 0, 0, pxm * 6.5, '255,226,150', 0.5);
         ctx.restore();
       }
@@ -147,7 +171,7 @@ export class Renderer2D {
     const pitch = clamp(-state.accelMs2 * 0.0035, -0.012, 0.014);
     const bounce = state.speedMs > 0.5 ? Math.sin(state.odoM * 1.9) * 0.7 : bus.isElectric ? 0 : Math.sin(state.time * 34) * 0.35;
     const busOpts = {
-      type: state.busType, livery: state.livery, line: getRoute(), facing: dir, time: state.time,
+      type: state.busType, livery: state.livery, tyre: state.tyre, rim: state.rim, line: getRoute(), facing: dir, time: state.time,
       dest: trip.stops.at(-1).name,
       doorAnim: state.doorAnim, kneel: state.kneel, pitch, bounce, aboard: state.aboard,
       light: state.light || night, night, braking: state.brake || state.speedMs === 0,
@@ -183,34 +207,47 @@ export class Renderer2D {
     if (state.light || night) at(ctx, frontX, YY(Y.bus), 1, (g) => drawHeadlights(g, night));
   }
 
-  /** Houses in a fixed order, with the landmark of every stop at its place. */
-  _row(trip, tripM, spanM) {
+  /** Metres in front of the bus centre that have to be visible right now: a red light or the driver's break. */
+  _ahead() {
+    if (['out', 'break', 'return'].includes(state.turnaround.phase)) return 11.8;
+    const next = currentTrip().crossings[state.crossing.idx];
+    if (!next || state.crossing.phase === 'green') return 0;
+    const at = next.at - state.tripM;
+    return at < 14 ? Math.max(at, 0) + CROSSING_GAP_M + 2.6 : 0;
+  }
+
+  /** Houses in a fixed order, with the landmark of every stop at its place. Bigger houses need more room. */
+  _row(trip, tripM, spanM, grow) {
+    const step = 12.5 * grow;
     const list = [];
     for (const st of trip.stops) {
       const rel = st.at - tripM;
-      if (Math.abs(rel) < spanM + 16) {
+      if (Math.abs(rel) < spanM + 16 * grow) {
         const kind = st.landmark === 'residential' ? HOUSE_KINDS[hash32(st.name) % HOUSE_KINDS.length] : st.landmark;
-        list.push({ kind, rel, w: spriteWidth(kind), variant: hash32(st.name) % 3 });
+        list.push({ kind, rel, w: spriteWidth(kind) * grow, variant: hash32(st.name) % 3 });
       }
     }
     const marks = [...list];
-    for (let k = Math.floor((tripM - spanM * 1.2) / 12.5); k <= (tripM + spanM * 1.2) / 12.5; k++) {
+    for (let k = Math.floor((tripM - spanM * 1.2) / step) - 1; k <= (tripM + spanM * 1.2) / step + 1; k++) {
       const h = hash32('house', trip.route.id, k);
       // Merchants' houses only stand in the city, i.e. around the central station.
-      const city = trip.stops.some((st) => st.landmark === 'hbf' && Math.abs(st.at - k * 12.5) < 75);
+      const city = trip.stops.some((st) => st.landmark === 'hbf' && Math.abs(st.at - k * step) < 75);
       let type = h % 4;
       if (type === hash32('house', trip.route.id, k - 1) % 4) type = (type + 1) % 4; // no twins side by side
       const kind = city && h % 3 ? 'market' : HOUSE_KINDS[type];
-      const rel = k * 12.5 - tripM;
+      const rel = k * step - tripM;
+      const w = spriteWidth(kind) * grow;
       if (h % 9 === 0) continue;
-      if (marks.some((m) => Math.abs(m.rel - rel) < (m.w + spriteWidth(kind)) / 2)) continue;
-      list.push({ kind, rel, w: spriteWidth(kind), variant: (h >>> 4) % 3 });
+      if (marks.some((m) => Math.abs(m.rel - rel) < (m.w + w) / 2)) continue;
+      list.push({ kind, rel, w, variant: (h >>> 4) % 3 });
     }
     return list;
   }
 
-  _skyThings(ctx, W, horizon, pxm, travelled, dt) {
+  /** `top` = lower edge of the display: sun, moon and clouds stay visible below it. */
+  _skyThings(ctx, W, horizon, pxm, travelled, dt, top) {
     const { night, rain } = state;
+    const sky = (p) => (top > horizon * 0.3 ? horizon * p : top + (horizon - top) * p * 0.8);
     if (night) {
       ctx.fillStyle = '#ffffff';
       for (let i = 0; i < 70; i++) {
@@ -220,13 +257,14 @@ export class Renderer2D {
       }
       ctx.globalAlpha = 1;
       const mx = W * 0.8;
-      glow(ctx, mx, horizon * 0.24, pxm * 3.2, '255,240,190', 0.5);
-      circle(ctx, mx, horizon * 0.24, pxm * 0.95, '#fff3c9');
-      circle(ctx, mx - pxm * 0.25, horizon * 0.22, pxm * 0.2, '#ecdca6');
-      circle(ctx, mx + pxm * 0.3, horizon * 0.27, pxm * 0.13, '#ecdca6');
+      const my = sky(0.24);
+      glow(ctx, mx, my, pxm * 3.2, '255,240,190', 0.5);
+      circle(ctx, mx, my, pxm * 0.95, '#fff3c9');
+      circle(ctx, mx - pxm * 0.25, my - pxm * 0.2, pxm * 0.2, '#ecdca6');
+      circle(ctx, mx + pxm * 0.3, my + pxm * 0.3, pxm * 0.13, '#ecdca6');
     } else if (!rain) {
-      glow(ctx, W * 0.8, horizon * 0.22, pxm * 5, '255,244,190', 0.95);
-      circle(ctx, W * 0.8, horizon * 0.22, pxm * 0.95, '#fff6cf');
+      glow(ctx, W * 0.8, sky(0.22), pxm * 5, '255,244,190', 0.95);
+      circle(ctx, W * 0.8, sky(0.22), pxm * 0.95, '#fff6cf');
     }
     this.cloudDrift = (this.cloudDrift || 0) + dt * 0.35;
     const gap = 13 * pxm;
@@ -235,7 +273,7 @@ export class Renderer2D {
       const k = ((i % 5) + 5) % 5;
       const x = i * gap - off + gap * 0.6;
       if (x < -gap || x > W + gap) continue;
-      const y = horizon * [0.3, 0.14, 0.42, 0.2, 0.36][k];
+      const y = sky([0.3, 0.14, 0.42, 0.2, 0.36][k]);
       const r = pxm * [1.1, 1.5, 0.85, 1.25, 1][k];
       ctx.fillStyle = night ? 'rgba(120,135,185,.28)' : rain ? 'rgba(110,125,140,.55)' : 'rgba(255,255,255,.92)';
       ctx.beginPath();
@@ -381,7 +419,7 @@ export class Renderer2D {
     });
     // Name plate, always readable
     c.save();
-    c.translate(X(rel - 4.4), YY(0.95 + 3.06));
+    c.translate(X(rel - 4.4), YY(0.95) - 3.06 * pxm);
     c.font = `800 ${pxm * 0.42}px ${FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
@@ -434,7 +472,7 @@ export class Renderer2D {
       const phase = crossingPhase(cr.idx);
       if (part === 'far') {
         c.fillStyle = '#f4f3ec';
-        for (let y = Y.road + 0.12; y < Y.farKerb - 0.2; y += 0.56) c.fillRect(x - 1.7 * pxm, YY(y + 0.3), 3.4 * pxm, 0.3 * pxm);
+        for (let y = Y.road + 0.12; y < Y.farKerb - 0.2; y += 0.56) c.fillRect(x - 1.7 * pxm, YY(y + 0.3), 3.4 * pxm, YY(y) - YY(y + 0.3));
         this._signal(c, x + dir * 2.2 * pxm, YY(Y.farWalk), s * 0.86, phase);
         continue;
       }
@@ -527,19 +565,21 @@ export class Renderer2D {
         }
       }, phase === 'return' ? -dir : dir);
     }
-    if (phase === 'break') this._bubble(c, X(spot + 0.9), YY(pee ? 4.3 : 5), pee);
+    if (phase === 'break') this._bubble(c, X(spot + 0.9), YY(1.05) - (pee ? 3.25 : 3.95) * Math.abs(X(1) - X(0)), pee);
   }
 
   _bubble(c, x, y, pee) {
     const k = this.canvas.dpr * 1.05;
     c.save();
-    c.translate(x, y);
+    const inside = clamp(x, 64 * k, this.canvas.width - 64 * k);
+    const tip = (x - inside) / k;
+    c.translate(inside, y);
     c.scale(k, k);
     fillRR(c, -58, -34, 116, 46, 20, '#ffffff');
     c.beginPath();
-    c.moveTo(-8, 10);
-    c.lineTo(0, 24);
-    c.lineTo(10, 10);
+    c.moveTo(tip * 0.8 - 8, 10);
+    c.lineTo(tip, 24);
+    c.lineTo(tip * 0.8 + 10, 10);
     c.fill();
     c.fillStyle = '#17324d';
     c.font = `900 21px ${FONT}`;

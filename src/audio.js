@@ -282,6 +282,18 @@ class BusAudio {
     for (let i = 0; i < 6; i++) this.tone(380 + Math.random() * 500, 0.1, { vol: 0.05, to: 1100, delay: i * 0.09 });
     this.noise(0.8, { from: 900, to: 2400, vol: 0.05 });
   }
+  /** Impact wrench: off with the old wheel, on with the new one. */
+  wrench() {
+    for (const start of [0, 0.95]) {
+      for (let i = 0; i < 7; i++) this.noise(0.035, { from: 1500 + (i % 2) * 700, q: 5, vol: 0.17, attack: 0.002, delay: start + i * 0.042 });
+      this.tone(150, 0.3, { type: 'sawtooth', vol: 0.03, to: 210, delay: start });
+    }
+    this.noise(0.12, { from: 180, vol: 0.22, attack: 0.004, delay: 0.42 });
+  }
+  /** Ratchet of a freely turning wheel, slowing down. */
+  spin() {
+    for (let i = 0, t = 0; i < 16; i++, t += 0.03 + i * 0.006) this.noise(0.02, { from: 2100, q: 6, vol: 0.12 - i * 0.005, attack: 0.002, delay: t });
+  }
   zap() {
     this.tone(180, 0.5, { type: 'triangle', vol: 0.09, to: 720 });
     this.tone(1200, 0.18, { vol: 0.05, delay: 0.42 });

@@ -7,7 +7,7 @@ import { busSpec, FRONT_M } from './busSpec.js';
 import { liveryById } from './liveries.js';
 import { personById, WALKER_GROUPS } from './people.js';
 import { circle, fillRR, FONT, glow, makeCanvas, poly, shade } from './draw2d.js';
-import { clamp, damp, hash32, makeRng } from './rng.js';
+import { clamp, damp, hash32, lerp, makeRng } from './rng.js';
 
 const LANDMARK_LABEL = {
   church: 'Kirche', hbf: 'Hauptbahnhof', idenbrock: 'Einkaufen', school: 'Schule', charger: 'Bus-Depot', bakery: 'Bäcker', station: 'Bahnhof', park: 'Spielplatz'
@@ -86,15 +86,18 @@ export class TopDown {
     this.cam = null;
   }
 
-  render(ctx, W, H, dpr, inset, dt) {
+  render(ctx, W, H, dpr, inset, top, dt) {
     const trip = currentTrip();
     const { track, reversed } = trip;
     const { night, rain } = state;
+    // Tablets look down from high above, small screens come closer so that the bus stays big enough.
     const viewH = H - inset * dpr;
-    const scale = clamp(Math.min(W / 66, viewH / 38), 6.5 * dpr, 24 * dpr);
+    const free = viewH - top * dpr;
+    const small = 1 - clamp((Math.min(W, free) / dpr - 260) / 360, 0, 1);
+    const scale = clamp(Math.min(W / lerp(66, 32, small), free / lerp(34, 23, small)), 6.5 * dpr, 24 * dpr);
     const pose = (tripM) => sampleTrack(track, tripToS(track, tripM, reversed), reversed);
     const here = pose(state.tripM);
-    const ahead = pose(state.tripM + 12);
+    const ahead = pose(state.tripM + lerp(12, busSpec(state.busType).len > 12 ? 1 : 4, small)); // the bus itself must stay in the picture
     this.cam ??= { x: ahead.x, z: ahead.z };
     this.cam.x += (ahead.x - this.cam.x) * damp(3.5, dt);
     this.cam.z += (ahead.z - this.cam.z) * damp(3.5, dt);
@@ -106,7 +109,7 @@ export class TopDown {
     ctx.save();
     ctx.fillStyle = rain ? '#5f9a52' : '#72b657';
     ctx.fillRect(0, 0, W, H);
-    ctx.translate(W / 2, viewH / 2 + 14 * dpr);
+    ctx.translate(W / 2, top * dpr + free / 2 + 4 * dpr);
     ctx.scale(scale, scale);
     ctx.translate(-cam.x, -cam.z);
 

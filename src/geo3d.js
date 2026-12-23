@@ -27,6 +27,7 @@ const frameAt = (x, y, z, ry) => new THREE.Matrix4().makeRotationY(ry).setPositi
 export class Kit {
   constructor() {
     this.buckets = new Map();
+    this.side = ''; // appended to every bucket: things that belong together can be hidden together
     this.m = new THREE.Matrix4();
   }
 
@@ -38,7 +39,8 @@ export class Kit {
     this.m = before;
   }
 
-  _b(name) {
+  _b(bucket) {
+    const name = bucket + this.side;
     let b = this.buckets.get(name);
     if (!b) this.buckets.set(name, (b = { p: [], n: [], c: [], t: [], i: [], count: 0 }));
     return b;

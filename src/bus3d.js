@@ -10,6 +10,8 @@ import { passengerMat, seatedGeometry } from './people3d.js';
 import { disposeGroup, Kit, mix, rgb, roundedSlab, selfLit } from './geo3d.js';
 import { ledCanvas, toTexture } from './textures3d.js';
 import { circle, fillRR, FONT, makeCanvas, vGrad } from './draw2d.js';
+import { wheelGeometry, wheelTexture } from './wheels3d.js';
+import { tyreById } from './wheels.js';
 import { clamp } from './rng.js';
 
 const HW = BODY.half;
@@ -199,11 +201,12 @@ export class Bus3D {
     this.customList = null;
   }
 
-  /** (Re)builds the bus when type, paint or line were changed. */
+  /** (Re)builds the bus when type, paint, wheels or line were changed. */
   ensure(state, line, dest) {
-    const key = [state.busType, state.livery, line.id].join('_');
+    const key = [state.busType, state.livery, line.id, state.tyre, state.rim].join('_');
     if (key !== this.key) {
       this.key = key;
+      this.fit = { tyre: state.tyre, rim: state.rim };
       this._build(state.busType, liveryById(state.livery), line);
       this._loadCustom(state.busType, key);
     }
@@ -427,17 +430,12 @@ export class Bus3D {
   }
 
   _wheels(spec) {
-    const k = new Kit();
-    const r = BODY.wheelR;
-    k.at(0, 0, 0, new THREE.Matrix4().makeRotationZ(-Math.PI / 2), () => {
-      k.cyl('m', 0, -0.15, 0, r, r, 0.3, '#1c1f23', 26);
-      k.cyl('m', 0, 0.1, 0, r * 0.66, r * 0.62, 0.062, '#cfd7de', 22);
-      k.cyl('m', 0, 0.12, 0, r * 0.5, r * 0.42, 0.055, '#9aa6b1', 18);
-      k.cyl('m', 0, 0.12, 0, r * 0.2, r * 0.17, 0.085, '#0a66b7', 12);
-      for (let i = 0; i < 8; i++) k.cyl('m', Math.sin(i * 0.785) * r * 0.35, 0.14, Math.cos(i * 0.785) * r * 0.35, 0.028, 0.024, 0.055, '#59646f', 6);
-    });
-    const geo = k.geometry('m');
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+    const { tyre, rim } = this.fit;
+    const geo = wheelGeometry(tyre, BODY.wheelR);
+    const map = wheelTexture(tyre, rim);
+    const mat = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 1.4, roughness: 0.42, metalness: 0.12 });
+    this.mats.wheel = mat;
+    const r = BODY.wheelR * tyreById(tyre).size;
     this.wheels = [];
     for (const [i, a] of spec.axles.entries()) {
       const inRear = this.rear && a > spec.joint[1];

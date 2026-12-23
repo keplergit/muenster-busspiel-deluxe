@@ -30,6 +30,7 @@
         <div class="depot-toys">
           <button class="round-btn" id="btnWash" aria-label="Waschstraße"><i data-icon="wash"></i></button>
           <button class="round-btn" id="btnCharge" aria-label="Bus aufladen"><i data-icon="charge"></i></button>
+          <button class="round-btn" id="btnWheels" aria-label="Räder-Werkstatt: Reifen und Felgen aussuchen"><i data-icon="wheel"></i></button>
           <button class="round-btn" id="btnDepotHorn" aria-label="Hupe"><i data-icon="horn"></i></button>
         </div>
         <div class="depot-corner">
@@ -38,7 +39,7 @@
         </div>
       </div>
 
-      <div class="depot-sheet">
+      <div class="depot-sheet" id="depotSheet">
         <div class="pick pick-bus" id="busPicker" role="group" aria-label="Bus aussuchen">
           <button class="bus-card" data-bus="ebus"><canvas></canvas><span>E-Bus</span></button>
           <button class="bus-card" data-bus="gelenk"><canvas></canvas><span>Gelenkbus</span></button>
@@ -58,6 +59,14 @@
           <button class="go-btn" id="btnGo" aria-label="Losfahren"><i data-icon="play"></i></button>
         </div>
       </div>
+
+      <div class="wheel-sheet hidden" id="wheelSheet">
+        <h2><i data-icon="wheel"></i>Reifen</h2>
+        <div class="wheel-row tyres" id="tyrePicker" role="group" aria-label="Reifen aussuchen"></div>
+        <h2><i data-icon="star"></i>Felgen</h2>
+        <div class="wheel-row rims" id="rimPicker" role="group" aria-label="Felgen aussuchen"></div>
+        <button class="done-btn" id="btnWheelsDone" aria-label="Fertig"><i data-icon="check"></i></button>
+      </div>
     </section>
 
     <!-- ================= DRIVE ================= -->
@@ -65,7 +74,7 @@
       <canvas id="canvas2d" class="stage"></canvas>
       <div id="container3d" class="stage hidden"></div>
 
-      <div class="hud">
+      <div class="hud" id="hud">
         <button class="round-btn small" id="btnHome" aria-label="Zurück ins Depot"><i data-icon="home"></i></button>
         <div class="line-band" id="lineBand">
           <div class="line-num" id="lineNum">16</div>

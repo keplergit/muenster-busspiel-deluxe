@@ -1,4 +1,4 @@
-/** Stars, unlocked paint jobs and parent settings, remembered on the tablet. */
+/** Stars, unlocked paint jobs, wheels and parent settings, remembered on the tablet. */
 import { LIVERIES } from './liveries.js';
 
 const KEY = 'busspiel-ms-v2';
@@ -7,6 +7,8 @@ const DEFAULTS = {
   busType: 'ebus',
   lineId: '16',
   livery: 'ms',
+  tyre: 'road',
+  rim: 'steel',
   trackMode: 'straight',
   view: '3d',
   assist: true,

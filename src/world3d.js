@@ -15,7 +15,7 @@ const PIECE_M = 56;
 const VIEW_M = 232;
 const FACADE = 16.2; // metres from the centre line to the house fronts
 const CURB = 0.14;
-const CUT = /^(tree|cut|glass)[LR]$/; // parts that vanish when the camera stands on their pavement
+const SIDE = /[LR]$/; // left or right of the road: these parts vanish when the camera stands on their side
 
 const TREES = [['#2f7a35', '#7cc257'], ['#3f8a30', '#a3d35d'], ['#2c7449', '#79c07c'], ['#4a8a2c', '#c0d95a']];
 
@@ -44,8 +44,7 @@ export class World3D {
       brick: lam({ map: tiled(brickCanvas()) }),
       roof: lam({ map: tiled(roofCanvas()) }),
       matte: lam(),
-      treeL: lam(),
-      treeR: lam(),
+      tree: lam(),
       far: lam(),
       paving: lam({ map: tiled(pavingCanvas()) }),
       road: new THREE.MeshStandardMaterial({ vertexColors: true, map: tiled(asphaltCanvas()), roughness: 0.96, envMapIntensity: 0.4 }),
@@ -56,8 +55,7 @@ export class World3D {
       bulb: new THREE.MeshBasicMaterial({ color: '#f2f5f7' }),
       pool: new THREE.MeshBasicMaterial({ map: this.glow, vertexColors: true, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })
     };
-    const { matte, glass } = this.mats;
-    Object.assign(this.mats, { cutL: matte, cutR: matte, glassL: glass, glassR: glass });
+    this.mats.cut = this.mats.matte;
     const grass = tiled(grassCanvas());
     grass.repeat.set(50, 50);
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: grass }));
@@ -116,7 +114,7 @@ export class World3D {
       for (const dx of [-def.w / 2, 0, def.w / 2]) for (const dz of [0, def.d]) if (!clear(...at(dx, dz), gap)) return false;
       placed.push({ x: cx, z: cz, r });
       const [x, z] = at(0, 0);
-      pieceAt(s).items.push({ type: 'house', def, kind, x, z, ry: Math.atan2(-p.rx * side, -p.rz * side), seed });
+      pieceAt(s).items.push({ type: 'house', side, def, kind, x, z, ry: Math.atan2(-p.rx * side, -p.rz * side), seed });
       return true;
     };
     for (const st of track.stops) {
@@ -152,7 +150,7 @@ export class World3D {
         for (let i = 0; i < 2; i++) {
           const q = hash32('w', track.routeId, side, Math.round(s), i);
           const [fx, fz] = spot(36 + (q % 340) / 10);
-          if (q % 3 && clear(fx, fz, 31)) pieceAt(s).items.push({ type: 'wood', x: fx, z: fz, seed: q });
+          if (q % 3 && clear(fx, fz, 31)) pieceAt(s).items.push({ type: 'wood', side, x: fx, z: fz, seed: q });
         }
       }
     }
@@ -206,8 +204,9 @@ export class World3D {
     piece.signals = [];
     for (const it of piece.items) {
       const rnd = makeRng(it.seed || 1);
+      k.side = ['house', 'tree', 'wood'].includes(it.type) ? (it.side > 0 ? 'R' : 'L') : '';
       if (it.type === 'house') k.at(it.x, 0, it.z, it.ry, () => it.def.build(k, rnd, { tree }));
-      else if (it.type === 'tree') tree(k, it.side > 0 ? 'treeR' : 'treeL', it.x, it.z, rnd);
+      else if (it.type === 'tree') tree(k, 'tree', it.x, it.z, rnd);
       else if (it.type === 'wood') tree(k, 'far', it.x, it.z, rnd, 1.25 + rnd() * 0.7, 6);
       else if (it.type === 'lamp') this._lamp(k, it);
       else if (it.type === 'stop') extra.push(this._stop(k, it, rnd));
@@ -215,20 +214,21 @@ export class World3D {
       yield;
     }
     const group = new THREE.Group();
-    const cast = ['brick', 'roof', 'matte', 'treeL', 'treeR', 'cutL', 'cutR'];
+    k.side = '';
+    const cast = ['brick', 'roof', 'matte', 'tree', 'cut'];
     const receive = ['brick', 'roof', 'matte', 'paving', 'road', 'paint', 'win'];
     for (const name of [...k.buckets.keys()]) {
       const geo = k.geometry(name);
       k.buckets.delete(name);
       if (geo) {
-        const m = new THREE.Mesh(geo, this.mats[name]);
+        const kind = name.replace(SIDE, '');
+        const m = new THREE.Mesh(geo, this.mats[kind]);
         m.name = name;
-        m.castShadow = cast.includes(name);
-        m.receiveShadow = receive.includes(name);
+        m.castShadow = cast.includes(kind);
+        m.receiveShadow = receive.includes(kind);
         m.matrixAutoUpdate = false;
-        if (name === 'pool') m.visible = this.night;
-        if (name.startsWith('glass')) m.renderOrder = 2;
-        if (CUT.test(name)) m.visible = name.slice(-1) !== this.hidden;
+        if (kind === 'glass') m.renderOrder = 2;
+        m.visible = this._shown(name);
         group.add(m);
       }
       yield;
@@ -420,14 +420,18 @@ export class World3D {
     m.road.envMapIntensity = rain ? 1.3 : 0.4;
     m.road.color.set(rain ? '#8f989f' : '#ffffff');
     m.paving.color.set(rain ? '#b3b8ba' : '#ffffff');
-    for (const p of this.pieces) for (const o of p.group?.children || []) if (o.name === 'pool') o.visible = night;
+    for (const p of this.pieces) for (const o of p.group?.children || []) if (o.name.startsWith('pool')) o.visible = this._shown(o.name);
   }
 
-  /** The camera on the pavement must not look through trees and shelters. side: 'L', 'R' or null */
+  _shown(name) {
+    return (this.night || !name.startsWith('pool')) && !(this.hidden && name.endsWith(this.hidden));
+  }
+
+  /** The camera beside the road must not look into houses, trees and shelters. side: 'L', 'R' or null */
   cutAway(side) {
     if (side === this.hidden) return;
     this.hidden = side;
-    for (const p of this.pieces) for (const o of p.group?.children || []) if (CUT.test(o.name)) o.visible = o.name.slice(-1) !== side;
+    for (const p of this.pieces) for (const o of p.group?.children || []) if (SIDE.test(o.name)) o.visible = this._shown(o.name);
   }
 
   /** phaseOf(physical index) -> 'green' | 'yellow' | 'red' | 'redyellow' */

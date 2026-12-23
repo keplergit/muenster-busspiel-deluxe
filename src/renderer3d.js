@@ -13,6 +13,7 @@ import { Bus3D } from './bus3d.js';
 import { Cyclist3D, makeDuck, Person3D, setCabinLight } from './people3d.js';
 import { Vehicle3D } from './traffic3d.js';
 import { signUv } from './textures3d.js';
+import { boxPoints, frameShot } from './framing.js';
 import { clamp, damp, lerp } from './rng.js';
 
 const PAVEMENT_Y = 0.14;
@@ -117,11 +118,15 @@ export class Renderer3D {
     this.look = { yaw: 0, pitch: -0.13 };
     this.quality = { ratio: Math.min(window.devicePixelRatio || 1, 1.75), slow: 0, frames: 0, sum: 0, level: 0 };
     this.inset = 0;
+    this.top = 0;
+    this.aspect = 1.6;
+    this.free = { top: 0.8, bottom: -0.95, aspect: 1.8, height: 500 };
     this.mood = '';
   }
 
-  resize(inset) {
+  resize(inset, top = this.top) {
     this.inset = inset;
+    this.top = top;
     const r = this.container.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
     // The cockpit covers the lower part, so nothing is drawn there. Its upper edge is curved: keep a little overlap.
@@ -129,6 +134,8 @@ export class Renderer3D {
     this.gl.setPixelRatio(this.quality.ratio);
     this.gl.setSize(r.width, h);
     this.aspect = r.width / h;
+    const height = Math.max(60, r.height - inset - top);
+    this.free = { top: 1 - (2 * top) / h, bottom: 1 - (2 * (top + height)) / h, aspect: r.width / height, height };
     this.rain.splash.size.value = h * this.quality.ratio * 1.2;
   }
 
@@ -452,33 +459,68 @@ export class Renderer3D {
 
   // ---------------------------------------------------------------- camera
 
-  /** What the camera should do right now, in the bus' own coordinates (x right, z backwards). */
+  /**
+   * What the camera should do right now, in the bus' own coordinates (x right, z backwards). Every shot names what has
+   * to be visible, framing.js finds the place for it: the same on a tablet and on a phone, upright or sideways.
+   */
   _shot() {
-    const long = this.bus.spec.len > 12;
+    const { spec } = this.bus;
+    const long = spec.len > 12;
     const { phase } = state.turnaround;
+    const tall = clamp((1.25 - this.free.aspect) / 0.6, 0, 1); // 0 = wide screen, 1 = phone held upright
+    const low = clamp((2.6 - this.free.height / 100) / 1.2, 0, 1); // little height: phone held sideways
+    const whole = boxPoints([-1.4, 1.5], [0, 3.35], [-FRONT_M - 0.3, spec.len - FRONT_M]);
+    const front = boxPoints([-1.4, 1.5], [0, 3.2], [-FRONT_M - 0.1, -3.5]);
+    const pavement = 8.35 - state.lat; // where people wait
+    const frame = (o, margin = {}, rate = 1.7) => ({ ...frameShot(o, this._rect(margin), this.aspect), rate });
+
     if (state.cam3d === 'side') {
-      const x = 12.3 - clamp(this.bus.curve * 9, 0, 3.6);
-      return long ? { p: [x, 3.7, 2.4], t: [0, 1.6, 2.4], fov: 64 } : { p: [x, 3.3, -0.4], t: [0, 1.75, -0.6], fov: 46 };
+      return frame({
+        // Upright: a little from the front, so that the long bus uses the height as well
+        yaw: lerp(1.6, long ? 2.15 : 1.98, tall), pitch: lerp(lerp(-0.09, -0.07, low), long ? -0.3 : -0.24, tall), fov: lerp(46, 58, tall),
+        points: [...whole, [pavement + 0.6, 0, -FRONT_M]], anchor: [0.5, lerp(0.42, 0, tall)]
+      }, { x: lerp(0.14, 0.02, tall), bottom: lerp(0.06, 0.09, tall), top: lerp(0.12, 0.04, tall) }, 3);
     }
-    if (['out', 'break', 'return'].includes(phase)) return { p: [1.4, 3.0, -18.5], t: [3.9, 1.25, -8.2], fov: 46, rate: 1.7 };
-    if (state.halted && state.speedMs === 0 && phase === 'none') return { p: [2.7, 2.7, -14.4], t: [2.35, 1.35, -3.4], fov: 46, rate: 1.7 };
+    if (['out', 'break', 'return'].includes(phase)) {
+      return frame({
+        yaw: lerp(3.42, 3.66, tall), pitch: lerp(-0.14, -0.2, tall), fov: lerp(44, 52, tall),
+        points: [...front, ...boxPoints([pavement - 0.6, pavement + 2.1], [0, 2.9], [-10.8, -9.2])], anchor: [0.5, 0.35]
+      }, { x: 0.05, bottom: 0.05, top: 0.05 });
+    }
+    if (state.halted && state.speedMs === 0 && phase === 'none') {
+      return frame({
+        yaw: lerp(3.1, 3.02, tall), pitch: lerp(-0.12, -0.22, tall), fov: lerp(44, 50, tall),
+        points: [...front, ...boxPoints([pavement - 0.4, pavement + 1], [0, 2], [-8.2, -2]), [pavement + 0.7, 3.7, -6.9]], anchor: [lerp(0.4, 0.5, tall), 0.35]
+      }, { x: lerp(0.12, 0.03, tall), bottom: 0.04, top: 0.04 });
+    }
     const target = currentTrip().crossings[state.crossing.idx];
     const ahead = target ? target.at - state.tripM : 99;
-    if (state.crossing.phase !== 'green' && ahead > -2 && ahead < 13) return { p: [2.9, 8.3, 0.2], t: [-0.5, 0, -11.6], fov: 47, rate: 1.7 };
-    return long ? { p: [2.2, 7.4, 23], t: [0, 1.7, -10], fov: 50, rate: 2.4 } : { p: [1.9, 6.1, 17], t: [0, 1.7, -10], fov: 50, rate: 2.4 };
+    if (state.crossing.phase !== 'green' && ahead > -2 && ahead < 13) {
+      const z = -(clamp(ahead, 0, 4) + CROSSING_GAP_M);
+      return frame({
+        yaw: lerp(0.24, 0.5, tall), pitch: lerp(-0.5, -0.56, tall), fov: 47,
+        points: [...boxPoints([-7.6, pavement + 0.3], [0, 1.5], [z - 1.2, z + 1.2]), [-1.3, 2.6, -FRONT_M], [1.3, 2.6, -FRONT_M]], anchor: [0.5, 0.3]
+      }, { x: 0.04, bottom: 0.03, top: lerp(0.14, 0.2, tall) });
+    }
+    // Behind the bus: the bus in the lower part of the picture, the road ahead above it
+    return frame({
+      yaw: lerp(0.07, 0.1, tall), pitch: lerp(-0.2, -0.27, tall), fov: lerp(50, 56, tall),
+      points: whole, anchor: [0.5, 0]
+    }, { x: lerp(0.2, 0.17, tall), bottom: lerp(0.05, 0.08, tall), top: lerp(long ? 0.2 : 0.26, 0.34, tall) }, 2.4);
+  }
+
+  /** The free part of the picture between display and dashboard, minus a margin (as a share of its size). */
+  _rect({ x = 0, top = 0, bottom = 0 }) {
+    const f = this.free;
+    const size = f.top - f.bottom;
+    return { left: -1 + x * 2, right: 1 - x * 2, bottom: f.bottom + size * bottom, top: f.top - size * top };
   }
 
   _camera(dt, bus, cockpit) {
     const cam = this.camera;
-    const fit = (fov) => {
-      const wide = 1.55;
-      if (this.aspect >= wide) return fov;
-      return Math.min(86, (2 * Math.atan((Math.tan((fov * Math.PI) / 360) * wide) / this.aspect) * 180) / Math.PI);
-    };
     const set = (fov, near) => {
-      const f = fit(fov);
-      if (cam.fov !== f || cam.near !== near || cam.aspect !== this.aspect) {
-        Object.assign(cam, { fov: f, near, aspect: this.aspect || 1.6 });
+      if (cam.fov !== fov || cam.near !== near || cam.aspect !== this.aspect) {
+        Object.assign(cam, { fov, near, aspect: this.aspect });
         cam.updateProjectionMatrix();
       }
     };
@@ -494,7 +536,8 @@ export class Renderer3D {
       this.look.yaw += (yaw - this.look.yaw) * k;
       this.look.pitch += (pitch - this.look.pitch) * k;
       this.view = { key, cam: state.cam3d };
-      set(64, 0.12);
+      // An upright phone needs a wider angle to see the road and the steering wheel.
+      set(lerp(64, 80, clamp((1.4 - this.aspect) / 0.7, 0, 1)), 0.12);
       this.bus.tilt.updateWorldMatrix(true, false);
       cam.position.set(-0.5, 2.06, -4.32).applyMatrix4(this.bus.tilt.matrixWorld);
       cam.rotation.set(this.look.pitch, bus.rotation.y + this.look.yaw, 0, 'YXZ');
