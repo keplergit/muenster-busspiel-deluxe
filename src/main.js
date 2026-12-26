@@ -1,10 +1,13 @@
 import { ROUTES } from './routes.js';
-import { breakActive, currentTrip, getBus, getRoute, nextStop, state } from './state.js';
+import { breakActive, currentTrip, destination, getBus, getRoute, nextStop, state } from './state.js';
 import {
-  blinkers, breakProgress, getHint, onSimEvent, pressDoors, resetTrip, setBrake, setGas, startTurnaround, step
+  advanceBreak, blinkers, breakProgress, getHint, onSimEvent, pressDoors, resetTrip, setBrake, setGas, startTurnaround, step
 } from './sim.js';
-import { activeSiren, resetTraffic, updateTraffic } from './traffic.js';
+import { activeSiren, resetTraffic, trafficVehicles, updateTraffic } from './traffic.js';
 import { audio } from './audio.js';
+import { CORE, LINES, PRAISE, routeAheadIds } from './voiceLines.js';
+import { otherStyle, styleOf } from './visualStyle.js';
+import { prefetchStyle } from './assets.js';
 import { LIVERIES, liveryById, paintBusSide } from './liveries.js';
 import { addStar, isUnlocked, progress, save } from './progress.js';
 import { fillIcons, ICONS } from './icons.js';
@@ -61,6 +64,7 @@ state.tyre = tyreById(progress.tyre).id;
 state.rim = rimById(progress.rim).id;
 state.trackMode = progress.trackMode;
 state.assist = progress.assist;
+state.visualStyle = styleOf(progress.visualStyle);
 state.night = Boolean(getRoute().isNightRoute);
 audio.soundOn = progress.sound;
 audio.voiceOn = progress.voice;
@@ -97,16 +101,48 @@ function load3d() {
 
 const iris = { from: 0, to: 0, t: 1, dur: 0.35 };
 const irisTo = (to) => new Promise((done) => Object.assign(iris, { from: iris.to, to, t: 0, done }));
+const after = (ms) => new Promise((done) => { setTimeout(done, ms); });
 let switching = false;
+
+/** Waits for the 3D view. If that takes a while, a friendly picture shows that something is happening. */
+async function load3dOrGiveUp() {
+  const loaded = load3d();
+  if (renderer3d) return true;
+  const slow = Symbol('slow');
+  if (await Promise.race([loaded, after(700).then(() => slow)]) === slow) {
+    $('wait').classList.remove('hidden');
+    drawBusPicture($('waitCanvas'), busLook());
+    audio.say(LINES.loading3d());
+    await Promise.race([loaded, after(12000)]);
+    $('wait').classList.add('hidden');
+  }
+  return Boolean(renderer3d);
+}
 
 async function setMode(mode) {
   if (switching || mode === state.mode) return;
   switching = true;
+  try {
+    await switchTo(mode);
+  } catch (err) {
+    console.error('Switching the view failed:', err);
+  } finally {
+    // Whatever happened: never leave the child in front of a dark screen or dead buttons.
+    $('wait').classList.add('hidden');
+    switching = false;
+    irisTo(0);
+  }
+}
+
+async function switchTo(mode) {
   releaseInputs();
+  disarm();
+  audio.hush();
   await irisTo(1);
-  if (mode === '3d' && !(await load3d())) {
+  let no3d = false;
+  if (mode === '3d' && !(await load3dOrGiveUp())) {
     mode = '2d';
-    toast('Auf diesem Gerät gibt es nur die 2D-Fahrt.');
+    no3d = true;
   }
   const fromDepot = state.mode === 'depot';
   state.mode = mode;
@@ -118,9 +154,12 @@ async function setMode(mode) {
   $('wheel').classList.toggle('hidden', mode !== '3d');
   $('btnCam').classList.toggle('hidden', mode !== '3d');
   $('btnView').firstElementChild.innerHTML = mode === '3d' ? ICONS.picture : ICONS.cube;
+  const newTrip = tripIsNew;
   if (driving) {
-    view = mode;
-    save({ view });
+    if (!no3d) {
+      view = mode;
+      save({ view });
+    }
     state.washing = false;
     state.charging = false;
     showWorkshop(false);
@@ -137,12 +176,57 @@ async function setMode(mode) {
   syncDepot();
   syncDrive();
   updateBand(true);
+  prefetchStyle(state.visualStyle, mode);
+  prepareVoices();
   if (driving) (mode === '3d' ? renderer3d : renderer2d).snap?.();
-  switching = false;
-  await irisTo(0);
-  if (driving && fromDepot) {
-    toast(`Linie ${getRoute().num} fährt los!`, { say: `Linie ${getRoute().num} nach ${getRoute().shortDest.replace(/[↻↺/]/g, ' ')}. Gute Fahrt!` });
-  }
+  if (no3d) toast('Auf diesem Gerät gibt es nur die 2D-Fahrt.', { say: LINES.only2d() });
+  else if (driving && fromDepot) {
+    if (newTrip) toast(`Linie ${getRoute().num} fährt los!`, { say: LINES.depart(getRoute(), destination()) });
+    else toast('Weiter geht’s!', { say: LINES.continueRide() });
+  } else audio.say(LINES.view(mode), 'ambient');
+}
+
+/** The voices for the next stops are fetched while the bus is still on its way. */
+const prepareVoices = () => audio.prepare(routeAheadIds(getRoute(), currentTrip(), state.nextIdx));
+
+// ---------------------------------------------------------------- picture book or realistic
+
+/** A copy of the old picture fades away over the new one, so the change is soft in every view. */
+function crossFade() {
+  const source = state.mode === 'depot' ? $('depotCanvas') : state.mode === '2d' ? $('canvas2d') : renderer3d.stillImage();
+  const fade = $('styleFade');
+  const box = source.getBoundingClientRect();
+  fade.width = source.width;
+  fade.height = source.height;
+  Object.assign(fade.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
+  fade.getContext('2d').drawImage(source, 0, 0);
+  (state.mode === 'depot' ? $('depotCanvas') : $('container3d')).after(fade);
+  fade.getAnimations().forEach((a) => a.cancel());
+  fade.classList.remove('hidden');
+  fade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in-out' }).finished
+    .then(() => fade.classList.add('hidden'), () => {});
+}
+
+function setVisualStyle(style) {
+  if (style === state.visualStyle) return;
+  crossFade();
+  state.visualStyle = style;
+  save({ visualStyle: style });
+  prefetchStyle(style, state.mode);
+  audio.pop();
+  audio.say(LINES.style(style), 'ambient');
+  syncStyle();
+}
+
+function syncStyle() {
+  document.body.dataset.style = state.visualStyle;
+  all('[data-style]', $('styleSwitch')).forEach((b) => {
+    b.classList.toggle('selected', b.dataset.style === state.visualStyle);
+    b.setAttribute('aria-pressed', String(b.dataset.style === state.visualStyle));
+  });
+  // Like the 2D/3D button: the picture shows what you get.
+  $('btnStyle').firstElementChild.innerHTML = ICONS[otherStyle(state.visualStyle)];
+  if (state.mode === 'depot') syncDepot(); // the little buses on the cards
 }
 
 function resize() {
@@ -170,38 +254,34 @@ async function keepAwake() {
 // ================================================================ messages
 
 let toastTimer = 0;
-function toast(text, { say = text, priority = 1, seconds = 3 } = {}) {
+/** Shows a short text for the parents and speaks the matching clips for the child. */
+function toast(text, { say = null, cls = 'announce', delayMs = 0, seconds = 3 } = {}) {
   const el = $('toast');
-  el.textContent = text;
-  el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), seconds * 1000);
-  if (say) audio.say(say, priority);
+  toastTimer = setTimeout(() => {
+    el.textContent = text;
+    el.classList.add('show');
+    toastTimer = setTimeout(() => el.classList.remove('show'), seconds * 1000);
+  }, delayMs);
+  if (say) audio.say(say, cls, { delayMs });
 }
 
-const PRAISE = ['Super gemacht!', 'Toll gefahren!', 'Klasse!', 'Prima!', 'Das war spitze!', 'Du bist ein toller Busfahrer!', 'Wunderbar!'];
-const NUMBERS = ['Niemand', 'Ein Fahrgast', 'Zwei Fahrgäste', 'Drei Fahrgäste', 'Vier Fahrgäste'];
-
 let doorLessons = 0;
+let wishLessons = 0;
 let lastWaitHint = -99;
 
 const EVENTS = {
   arrived(stop) {
-    if (stop.isTerminus) {
-      toast(`Endhaltestelle ${stop.name}`, { say: `Endhaltestelle ${stop.name}. Alle bitte aussteigen!`, priority: 2, seconds: 4 });
-    } else {
-      const lesson = doorLessons < 2 ? ' Mach die Türen auf!' : '';
-      toast(stop.name, { say: `${stop.name}.${lesson}` });
-    }
+    if (stop.isTerminus) toast(`Endhaltestelle ${stop.name}`, { say: LINES.arrived(stop), seconds: 4 });
+    else toast(stop.name, { say: LINES.arrived(stop, doorLessons < 2) });
   },
   announce(stop) {
     audio.gong();
-    setTimeout(() => {
-      toast(`Nächster Halt: ${stop.name}`, { say: stop.isTerminus ? `Nächster Halt: ${stop.name}. Endhaltestelle.` : undefined });
-    }, 450);
+    toast(`Nächster Halt: ${stop.name}`, { say: LINES.next(stop), delayMs: 450 });
   },
   stopRequest() {
     audio.stopBell();
+    if (wishLessons++ < 2) audio.say(LINES.wantsOff(), 'announce', { delayMs: 700 });
     syncDrive();
   },
   standstill() {
@@ -218,7 +298,7 @@ const EVENTS = {
   },
   doorsBlocked() {
     audio.nope();
-    toast('Erst anhalten, dann Türen auf!');
+    toast('Erst anhalten, dann Türen auf!', { say: LINES.stopFirst(), cls: 'hint' });
   },
   doorsWait() {
     waitForPeople();
@@ -227,7 +307,7 @@ const EVENTS = {
     if (reason === 'boarding') waitForPeople();
     else {
       audio.nope();
-      toast('Die Leute warten! Mach die Türen auf.');
+      toast('Die Leute warten! Mach die Türen auf.', { say: LINES.peopleWaiting(), cls: 'hint' });
       hint.since = -9;
     }
   },
@@ -237,8 +317,8 @@ const EVENTS = {
   },
   served({ boarded, stop }) {
     const praise = pick(PRAISE);
-    if (stop.isTerminus) toast('Angekommen!', { say: `Geschafft! ${praise}`, priority: 2 });
-    else toast(praise, { say: boarded ? `${NUMBERS[boarded] || `${boarded} Fahrgäste`}. ${praise}` : praise, priority: 2 });
+    if (stop.isTerminus) toast('Angekommen!', { say: LINES.tripDone(praise) });
+    else toast(praise.text, { say: LINES.served(boarded, praise) });
     if (stop.isTerminus) {
       audio.fanfare();
       confetti(160);
@@ -247,37 +327,40 @@ const EVENTS = {
     syncDrive();
   },
   departed() {
+    prepareVoices();
     syncDrive();
     updateBand();
   },
   missed(stop) {
-    toast(`Ups! Da war ${stop.name}.`, { say: 'Ups! Da war eine Haltestelle. Macht nichts, wir fahren weiter.' });
+    toast(`Ups! Da war ${stop.name}.`, { say: LINES.missed() });
+    prepareVoices();
     updateBand();
   },
   lightRed(group) {
-    toast(group.say, { priority: 2, seconds: 4 });
+    toast(group.text, { say: LINES.red(group), cls: 'urgent', seconds: 4 });
     if (group.kind === 'ducks') setTimeout(() => audio.quack(), 2600);
   },
   lightGreen() {
     audio.pop();
-    toast('Grün! Weiterfahren!', { say: state.gas ? '' : 'Grün! Du darfst fahren.' });
+    toast('Grün! Weiterfahren!', { say: state.gas ? null : LINES.green(), cls: 'urgent' });
   },
   break({ phase, kind }) {
-    const pee = kind === 'pee';
-    if (phase === 'out') toast('Pause für den Busfahrer!', { say: pee ? 'Der Busfahrer muss mal Pipi!' : 'Der Busfahrer macht eine Kakaopause!', priority: 2 });
+    const say = LINES.breakPhase(phase, kind);
+    if (phase === 'out') toast('Pause für den Busfahrer!', { say });
     if (phase === 'break') {
-      if (pee) audio.toiletFlush();
+      if (kind === 'pee') audio.toiletFlush();
       else audio.slurp();
-      if (!pee) audio.say('Mmmh, lecker!', 2);
+      audio.say(say);
     }
-    if (phase === 'return') toast('Der Busfahrer kommt zurück.');
-    if (phase === 'turn') toast('Jetzt wenden wir!', { priority: 2 });
-    if (phase === 'none') toast(`Zurück nach ${currentTrip().stops.at(-1).name}`, { say: 'Und jetzt fahren wir wieder zurück!' });
+    if (phase === 'return') toast('Der Busfahrer kommt zurück.', { say });
+    if (phase === 'turn') toast('Jetzt wenden wir!', { say });
+    if (phase === 'none') toast(`Zurück nach ${destination()}`, { say });
     syncDrive();
   },
   turned() {
     resetTraffic();
     updateBand(true);
+    prepareVoices();
     if (state.mode === '3d') renderer3d.snap();
   }
 };
@@ -286,7 +369,7 @@ onSimEvent((type, data) => EVENTS[type]?.(data));
 function waitForPeople() {
   if (state.time - lastWaitHint < 4) return;
   lastWaitHint = state.time;
-  toast('Moment, es steigen noch Leute ein!');
+  toast('Moment, es steigen noch Leute ein!', { say: LINES.waitBoarding(), cls: 'hint' });
 }
 
 // ================================================================ stars and gifts
@@ -313,7 +396,7 @@ function giveStar() {
     else {
       audio.fanfare();
       confetti(120);
-      audio.say('Fünf Sterne! Super!', 2);
+      audio.say(LINES.fiveStars());
     }
     setTimeout(() => {
       rowFull = false;
@@ -326,7 +409,7 @@ function openGift(livery) {
   const gift = $('gift');
   gift.classList.remove('hidden', 'open');
   releaseInputs();
-  audio.say('Ein Geschenk für dich!', 2);
+  audio.say(LINES.gift());
   setTimeout(() => {
     gift.classList.add('open');
     chooseLivery(livery.id);
@@ -334,7 +417,7 @@ function openGift(livery) {
     drawBusPicture($('giftCanvas'), { ...busLook(), livery: livery.id });
     audio.fanfare();
     confetti(180);
-    audio.say(`Hurra! Der ${livery.name}!`, 2);
+    audio.say(LINES.unlock(livery));
   }, 1500);
   setTimeout(() => gift.classList.add('hidden'), 5600);
 }
@@ -351,12 +434,14 @@ for (const [idx, route] of ROUTES.entries()) {
   btn.textContent = route.num;
   btn.setAttribute('aria-label', `Linie ${route.num}: ${route.name}`);
   onTap(btn, () => {
-    if (idx !== state.routeIdx) tripIsNew = true;
-    state.routeIdx = idx;
+    if (idx !== state.routeIdx) {
+      state.routeIdx = idx;
+      startAfresh();
+    }
     state.night = Boolean(route.isNightRoute);
     save({ lineId: route.id });
     audio.pop();
-    audio.say(route.isNightRoute ? 'Der Nachtbus!' : `Linie ${route.num}. ${route.isRing ? 'Die Ringlinie.' : route.shortDest.replace('/', ' und ')}`);
+    audio.say(LINES.route(route), 'ambient');
     syncDepot();
   });
   $('linePicker').append(btn);
@@ -368,7 +453,7 @@ for (const card of all('.bus-card')) {
     save({ busType: state.busType });
     if (state.aboard.length > getBus().seats) state.aboard.length = getBus().seats;
     audio.pop();
-    audio.say({ ebus: 'Der leise Elektrobus!', gelenk: 'Der lange Gelenkbus!', solo: 'Der Solobus!' }[state.busType]);
+    audio.say(LINES.bus(state.busType), 'ambient');
     depotView.arrive();
     syncDepot();
   });
@@ -387,12 +472,12 @@ for (const livery of LIVERIES) {
   onTap(btn, () => {
     if (!isUnlocked(livery)) {
       audio.nope();
-      audio.say(`Noch ein Geschenk! Dafür brauchst du ${livery.stars} Sterne.`);
+      audio.say(LINES.locked(livery), 'ambient');
       return;
     }
     chooseLivery(livery.id);
     audio.bubbles();
-    audio.say(`${livery.name}!`);
+    audio.say(LINES.livery(livery), 'ambient');
   });
   $('paintPicker').append(btn);
 }
@@ -421,7 +506,7 @@ function syncDepot() {
   }
 }
 
-const busLook = () => ({ type: state.busType, livery: state.livery, tyre: state.tyre, rim: state.rim, line: getRoute() });
+const busLook = () => ({ type: state.busType, livery: state.livery, tyre: state.tyre, rim: state.rim, line: getRoute(), dest: destination(), style: state.visualStyle });
 
 // ---------------------------------------------------------------- wheel workshop
 
@@ -434,7 +519,7 @@ function wheelButtons(root, list, key) {
     btn.setAttribute('aria-label', item.name);
     btn.append(document.createElement('canvas'));
     onTap(btn, () => {
-      audio.say(`${item.name}!`);
+      audio.say(LINES.wheel(key, item), 'ambient');
       if (state[key] === item.id) {
         depotView.spinWheels();
         audio.spin();
@@ -452,6 +537,16 @@ function wheelButtons(root, list, key) {
 wheelButtons($('tyrePicker'), TYRES, 'tyre');
 wheelButtons($('rimPicker'), RIMS, 'rim');
 depotView.onFitted = () => audio.pop();
+depotView.onWashed = () => {
+  syncDepot();
+  audio.star();
+  audio.say(LINES.wash(true), 'ambient');
+};
+depotView.onCharged = () => {
+  syncDepot();
+  audio.pop();
+  audio.say(LINES.charge(true), 'ambient');
+};
 
 /** Every button shows what the bus would look like: this tyre with the present rim and the other way round. */
 function syncWheels() {
@@ -472,17 +567,20 @@ function showWorkshop(on) {
   for (const id of ['btnWash', 'btnCharge', 'btnWheels']) $(id).classList.toggle('hidden', on);
   depotView.resize();
   syncDepot();
-  if (on) syncWheels();
+  if (on) {
+    syncWheels();
+    audio.load([...TYRES.map((t) => LINES.wheel('tyre', t)[0]), ...RIMS.map((r) => LINES.wheel('rim', r)[0])]);
+  }
 }
 function openWorkshop() {
   audio.pop();
-  audio.say('Die Räder-Werkstatt! Such dir Reifen und Felgen aus.');
+  audio.say(LINES.workshop(true), 'ambient');
   showWorkshop(true);
 }
 onTap($('btnWheels'), openWorkshop);
 onTap($('btnWheelsDone'), () => {
   audio.star();
-  audio.say('Toll! Die neuen Räder sind dran.');
+  audio.say(LINES.workshop(false), 'ambient');
   showWorkshop(false);
 });
 $('depotCanvas').addEventListener('pointerdown', (e) => {
@@ -492,14 +590,20 @@ $('depotCanvas').addEventListener('pointerdown', (e) => {
   } else if (depotView.wheelAt(e.clientX, e.clientY)) openWorkshop();
 });
 
+/** Another line or track: the trip begins at the first stop. */
+function startAfresh() {
+  tripIsNew = true;
+  resetTrip();
+  prepareVoices();
+}
+
 function chooseTrack(mode) {
   if (mode === state.trackMode) return;
   state.trackMode = mode;
   save({ trackMode: mode });
-  tripIsNew = true;
+  startAfresh();
   if (state.mode !== 'depot') {
     tripIsNew = false;
-    resetTrip();
     resetTraffic();
     updateBand(true);
     if (state.mode === '3d') renderer3d.snap();
@@ -511,12 +615,13 @@ function chooseTrack(mode) {
 all('#trackSwitch button').forEach((b) => onTap(b, () => {
   chooseTrack(b.dataset.track);
   audio.pop();
-  audio.say(b.dataset.track === 'real' ? 'Mit Kurven!' : 'Immer geradeaus!');
+  audio.say(LINES.track(b.dataset.track), 'ambient');
 }));
 all('#viewSwitch button').forEach((b) => onTap(b, () => {
   view = b.dataset.view;
   save({ view });
   audio.pop();
+  audio.say(LINES.view(view), 'ambient');
   if (view === '3d') load3d();
   syncDepot();
 }));
@@ -529,7 +634,7 @@ onTap($('btnWash'), () => {
   state.charging = false;
   if (state.washing) {
     audio.bubbles();
-    audio.say('Blubb blubb! Der Bus wird sauber.');
+    audio.say(LINES.wash(false), 'ambient');
   } else audio.click();
   syncDepot();
 });
@@ -539,11 +644,13 @@ onTap($('btnCharge'), () => {
   if (state.charging) {
     if (state.batteryPct > 95) state.batteryPct = 40;
     audio.zap();
-    audio.say('Der Bus tankt Strom!');
+    audio.say(LINES.charge(false), 'ambient');
   } else audio.click();
   syncDepot();
 });
 onTap($('btnDepotHorn'), honk, true);
+all('[data-style]', $('styleSwitch')).forEach((b) => onTap(b, () => setVisualStyle(b.dataset.style)));
+onTap($('btnStyle'), () => setVisualStyle(otherStyle(state.visualStyle)));
 
 // ================================================================ driving controls
 
@@ -615,25 +722,52 @@ for (const [id, key] of Object.entries(toggles)) {
   onTap($(id), () => {
     state[key] = !state[key];
     audio.click();
-    if (key === 'night') toast(state.night ? 'Gute Nacht, Münster!' : 'Guten Morgen!');
-    if (key === 'rain') toast(state.rain ? 'Es regnet! Scheibenwischer an.' : 'Der Regen ist vorbei.');
+    if (key === 'night') toast(state.night ? 'Gute Nacht, Münster!' : 'Guten Morgen!', { say: LINES.toggle(key, state.night), cls: 'ambient' });
+    if (key === 'rain') toast(state.rain ? 'Es regnet! Scheibenwischer an.' : 'Der Regen ist vorbei.', { say: LINES.toggle(key, state.rain), cls: 'ambient' });
     syncDrive();
   }, true);
 }
 onTap($('btnHorn'), honk, true);
 onTap($('btnDoors'), pressDoors, true);
-onTap($('btnTurn'), startTurnaround, true);
 onTap($('btnAnnounce'), () => {
   audio.gong();
   const stop = nextStop();
   toast(`Linie ${getRoute().num} · ${state.halted ? '' : 'Nächster Halt: '}${stop.name}`, {
-    say: `Linie ${getRoute().num}. ${state.halted ? 'Haltestelle' : 'Nächster Halt:'} ${stop.name}.`, priority: 2
+    say: LINES.announceButton(getRoute(), stop, state.halted), delayMs: 450
   });
 });
-onTap($('btnHome'), () => {
+
+/** Buttons which end the ride ask once more: the first tap makes them wiggle and stops the bus, the second one counts. */
+let armed = null;
+function disarm() {
+  if (!armed) return;
+  clearTimeout(armed.timer);
+  armed.btn.classList.remove('sure');
+  armed = null;
+  setBrake(false);
+}
+function askTwice(btn, what, action) {
+  if (armed?.btn === btn) {
+    disarm();
+    action();
+    return;
+  }
+  disarm();
+  releaseInputs();
+  setBrake(true);
+  btn.classList.add('sure');
+  audio.pop();
+  audio.say(LINES.confirm(what), 'ambient');
+  armed = { btn, timer: setTimeout(disarm, 3000) };
+}
+onTap($('btnTurn'), () => {
+  if (!breakActive()) askTwice($('btnTurn'), 'turn', startTurnaround);
+});
+onTap($('btnHome'), () => askTwice($('btnHome'), 'home', () => {
   audio.click();
   setMode('depot');
-});
+}));
+for (const id of ['canvas2d', 'container3d']) $(id).addEventListener('pointerdown', () => { if (advanceBreak()) audio.click(); });
 onTap($('btnView'), () => {
   audio.click();
   setMode(state.mode === '3d' ? '2d' : '3d');
@@ -643,12 +777,13 @@ onTap($('btnCam'), () => {
   state.cam3d = CAMS[(CAMS.indexOf(state.cam3d) + 1) % CAMS.length];
   state.lookRight = false;
   audio.click();
-  toast({ chase: 'Von hinten', side: 'Von der Seite', cockpit: 'Du bist der Busfahrer!' }[state.cam3d]);
+  toast({ chase: 'Von hinten', side: 'Von der Seite', cockpit: 'Du bist der Busfahrer!' }[state.cam3d], { say: LINES.camera(state.cam3d), cls: 'ambient' });
   syncDrive();
 });
 onTap($('btnLook'), () => {
   state.lookRight = !state.lookRight;
   audio.click();
+  if (state.lookRight) audio.say(LINES.camera('look_right'), 'ambient');
   syncDrive();
 });
 
@@ -700,7 +835,7 @@ for (const btn of all('.gear')) {
 }
 
 function syncParents() {
-  const on = { ...progress, real: state.trackMode === 'real', fullscreen: Boolean(document.fullscreenElement) };
+  const on = { ...progress, storybook: state.visualStyle === 'storybook', real: state.trackMode === 'real', fullscreen: Boolean(document.fullscreenElement) };
   all('.setting').forEach((b) => {
     b.classList.toggle('on', Boolean(on[b.dataset.set]));
     b.setAttribute('aria-pressed', String(Boolean(on[b.dataset.set])));
@@ -716,6 +851,8 @@ all('.setting').forEach((b) => b.addEventListener('click', async () => {
     } catch {
       b.querySelector('small').textContent = 'Geht hier nicht. Tipp: „Zum Home-Bildschirm“ hinzufügen.';
     }
+  } else if (key === 'storybook') {
+    setVisualStyle(otherStyle(state.visualStyle));
   } else if (key === 'real') {
     chooseTrack(state.trackMode === 'real' ? 'straight' : 'real');
   } else {
@@ -754,6 +891,7 @@ function syncDrive() {
   $('paxNum').textContent = state.aboard.length;
   $('batteryChip').classList.toggle('hidden', !getBus().isElectric);
   $('minimap').classList.toggle('hidden', state.trackMode !== 'real');
+  $('btnTurn').classList.toggle('off', breakActive());
 }
 
 const beads = new Map();
@@ -821,9 +959,9 @@ function updateGauge() {
 // ---------------------------------------------------------------- "press here" helper
 
 const HINTS = {
-  gas: { el: $('btnGas'), say: 'Drück auf das grüne Gaspedal!' },
-  doors: { el: $('btnDoors'), say: 'Drück auf den gelben Knopf, dann gehen die Türen auf!' },
-  brake: { el: $('btnBrake'), say: 'Jetzt bremsen!' }
+  gas: { el: $('btnGas'), hold: true },
+  doors: { el: $('btnDoors') },
+  brake: { el: $('btnBrake'), hold: true }
 };
 const hint = { key: null, since: 0, spoken: 0 };
 
@@ -839,17 +977,30 @@ function updateHint(now) {
   if (!target) return;
   const idle = now - hint.since;
   if (idle > 0.9) target.el.classList.add('hint');
-  if (idle > 2.6 && !$('hintHand').classList.contains('show')) {
-    const r = target.el.getBoundingClientRect();
-    const hand = $('hintHand');
-    hand.style.left = `${r.x + r.width / 2 - hand.offsetWidth / 2}px`;
-    hand.style.top = `${r.y - hand.offsetHeight * 0.86}px`;
-    hand.classList.add('show');
-  }
+  if (idle > 2.6 && !$('hintHand').classList.contains('show')) showHand(target);
   if (idle > 6 && now - hint.spoken > 16) {
     hint.spoken = now;
-    audio.say(target.say, 0);
+    audio.say(LINES.hint(key), 'hint');
   }
+}
+
+/** The hand points at a button from above. If it would cover another button there, it reaches in from below. */
+function showHand({ el, hold = false }) {
+  const hand = $('hintHand');
+  const r = el.getBoundingClientRect();
+  const [w, h] = [hand.offsetWidth, hand.offsetHeight];
+  const left = r.x + r.width / 2 - w / 2;
+  let top = r.y - h * 0.86;
+  const covers = all('.toy, .pedal, .door-btn').some((b) => {
+    const o = b.getBoundingClientRect();
+    return b !== el && o.width && left < o.right && left + w > o.left && top < o.bottom && top + h * 0.8 > o.top;
+  });
+  if (covers) top = Math.min(r.y + r.height * 0.46, window.innerHeight - h);
+  hand.classList.toggle('below', covers);
+  hand.classList.toggle('hold', hold); // press and stay instead of tapping
+  hand.style.left = `${left}px`;
+  hand.style.top = `${top}px`;
+  hand.classList.add('show');
 }
 
 // ================================================================ main loop
@@ -858,6 +1009,7 @@ let last = performance.now();
 let frame = 0;
 let wasBlink = false;
 let wheelAngle = 0;
+let garbageSeen = 0;
 
 function loop(nowMs) {
   requestAnimationFrame(loop);
@@ -876,9 +1028,7 @@ function loop(nowMs) {
     // Slow tablets: several small steps instead of one big jump.
     for (let rest = dt; rest > 0.0005; rest -= 1 / 30) step(Math.min(rest, 1 / 30));
     updateTraffic(dt, (v) => {
-      toast({ fire: 'Die Feuerwehr kommt!', ambulance: 'Ein Rettungswagen!', police: 'Die Polizei kommt!' }[v.type], {
-        say: { fire: 'Tatütata! Die Feuerwehr kommt!', ambulance: 'Tatütata! Ein Rettungswagen!', police: 'Tatütata! Die Polizei kommt!' }[v.type]
-      });
+      toast({ fire: 'Die Feuerwehr kommt!', ambulance: 'Ein Rettungswagen!', police: 'Die Polizei kommt!' }[v.type], { say: LINES.siren(v.type) });
     });
 
     if (state.mode === '3d') renderer3d.render(dt);
@@ -902,6 +1052,13 @@ function loop(nowMs) {
         const want = state.steerInput * 70 + (renderer3d.curve || 0) * 150;
         wheelAngle += (want - wheelAngle) * 0.4;
         $('wheel').firstElementChild.style.transform = `rotate(${wheelAngle.toFixed(1)}deg)`;
+      }
+    }
+    if (frame % 30 === 0 && garbageSeen < 2) {
+      const v = trafficVehicles.find((o) => o.type === 'garbage' && !o.greeted && o.rel > 0 && o.rel < 38);
+      if (v && audio.say(LINES.garbage(), 'hint')) {
+        v.greeted = true;
+        garbageSeen++;
       }
     }
     updateHint(state.time);
@@ -929,5 +1086,22 @@ resize();
 syncDepot();
 syncDrive();
 updateBand(true);
-if (view === '3d') setTimeout(load3d, 600); // get ready in the background while the child is choosing
+syncStyle();
 requestAnimationFrame(loop);
+
+// From here on every button works. Somebody may have been faster than the download.
+document.body.classList.add('ready');
+if (window.earlyGo) setMode(view);
+
+// Get ready in the background while the child is choosing, the most important things first.
+const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 300));
+idle(() => {
+  prefetchStyle(state.visualStyle, 'depot');
+  audio.load(CORE);
+  prepareVoices();
+  if (view === '3d') load3d();
+});
+// The very first touch also wakes up the sound. Only then can somebody say hello.
+document.addEventListener('pointerdown', () => {
+  setTimeout(() => { if (state.mode === 'depot' && !switching) audio.say(LINES.hello(), 'hint'); }, 900);
+}, { once: true });

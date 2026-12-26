@@ -1,0 +1,1914 @@
+{
+  "voice": "de-DE-TanjaNeural",
+  "rate": "-4%",
+  "pitch": "+2Hz",
+  "count": 300,
+  "clips": {
+    "stop_albachten": {
+      "file": "stop_albachten.mp3",
+      "text": "Albachten."
+    },
+    "next_albachten": {
+      "file": "next_albachten.mp3",
+      "text": "Nächster Halt: Albachten."
+    },
+    "next_term_albachten": {
+      "file": "next_term_albachten.mp3",
+      "text": "Nächster Halt: Albachten. Endhaltestelle."
+    },
+    "arr_term_albachten": {
+      "file": "arr_term_albachten.mp3",
+      "text": "Endhaltestelle Albachten. Alle bitte aussteigen!"
+    },
+    "to_albachten": {
+      "file": "to_albachten.mp3",
+      "text": "nach Albachten."
+    },
+    "stop_altehof_agathastrasse": {
+      "file": "stop_altehof_agathastrasse.mp3",
+      "text": "Altehof , Agathastraße."
+    },
+    "next_altehof_agathastrasse": {
+      "file": "next_altehof_agathastrasse.mp3",
+      "text": "Nächster Halt: Altehof , Agathastraße."
+    },
+    "stop_altstadt_buelt": {
+      "file": "stop_altstadt_buelt.mp3",
+      "text": "Altstadt , Bült."
+    },
+    "next_altstadt_buelt": {
+      "file": "next_altstadt_buelt.mp3",
+      "text": "Nächster Halt: Altstadt , Bült."
+    },
+    "stop_am_burloh": {
+      "file": "stop_am_burloh.mp3",
+      "text": "Am Burloh."
+    },
+    "next_am_burloh": {
+      "file": "next_am_burloh.mp3",
+      "text": "Nächster Halt: Am Burloh."
+    },
+    "stop_am_hohen_ufer": {
+      "file": "stop_am_hohen_ufer.mp3",
+      "text": "Am Hohen Ufer."
+    },
+    "next_am_hohen_ufer": {
+      "file": "next_am_hohen_ufer.mp3",
+      "text": "Nächster Halt: Am Hohen Ufer."
+    },
+    "stop_anton_aulke_strasse": {
+      "file": "stop_anton_aulke_strasse.mp3",
+      "text": "Anton-Aulke-Straße."
+    },
+    "next_anton_aulke_strasse": {
+      "file": "next_anton_aulke_strasse.mp3",
+      "text": "Nächster Halt: Anton-Aulke-Straße."
+    },
+    "stop_braseweg": {
+      "file": "stop_braseweg.mp3",
+      "text": "Braseweg."
+    },
+    "next_braseweg": {
+      "file": "next_braseweg.mp3",
+      "text": "Nächster Halt: Braseweg."
+    },
+    "stop_brueningheide": {
+      "file": "stop_brueningheide.mp3",
+      "text": "Brüningheide."
+    },
+    "next_brueningheide": {
+      "file": "next_brueningheide.mp3",
+      "text": "Nächster Halt: Brüningheide."
+    },
+    "next_term_brueningheide": {
+      "file": "next_term_brueningheide.mp3",
+      "text": "Nächster Halt: Brüningheide. Endhaltestelle."
+    },
+    "arr_term_brueningheide": {
+      "file": "arr_term_brueningheide.mp3",
+      "text": "Endhaltestelle Brüningheide. Alle bitte aussteigen!"
+    },
+    "to_brueningheide": {
+      "file": "to_brueningheide.mp3",
+      "text": "nach Brüningheide."
+    },
+    "stop_buelt": {
+      "file": "stop_buelt.mp3",
+      "text": "Bült."
+    },
+    "next_buelt": {
+      "file": "next_buelt.mp3",
+      "text": "Nächster Halt: Bült."
+    },
+    "stop_cheruskerring": {
+      "file": "stop_cheruskerring.mp3",
+      "text": "Cheruskerring."
+    },
+    "next_cheruskerring": {
+      "file": "next_cheruskerring.mp3",
+      "text": "Nächster Halt: Cheruskerring."
+    },
+    "stop_coerde": {
+      "file": "stop_coerde.mp3",
+      "text": "Coerde."
+    },
+    "next_coerde": {
+      "file": "next_coerde.mp3",
+      "text": "Nächster Halt: Coerde."
+    },
+    "next_term_coerde": {
+      "file": "next_term_coerde.mp3",
+      "text": "Nächster Halt: Coerde. Endhaltestelle."
+    },
+    "arr_term_coerde": {
+      "file": "arr_term_coerde.mp3",
+      "text": "Endhaltestelle Coerde. Alle bitte aussteigen!"
+    },
+    "to_coerde": {
+      "file": "to_coerde.mp3",
+      "text": "nach Coerde."
+    },
+    "stop_coerheide": {
+      "file": "stop_coerheide.mp3",
+      "text": "Coerheide."
+    },
+    "next_coerheide": {
+      "file": "next_coerheide.mp3",
+      "text": "Nächster Halt: Coerheide."
+    },
+    "stop_coesfelder_kreuz": {
+      "file": "stop_coesfelder_kreuz.mp3",
+      "text": "Coesfelder Kreuz."
+    },
+    "next_coesfelder_kreuz": {
+      "file": "next_coesfelder_kreuz.mp3",
+      "text": "Nächster Halt: Coesfelder Kreuz."
+    },
+    "stop_dachsleite": {
+      "file": "stop_dachsleite.mp3",
+      "text": "Dachsleite."
+    },
+    "next_dachsleite": {
+      "file": "next_dachsleite.mp3",
+      "text": "Nächster Halt: Dachsleite."
+    },
+    "stop_eimermacherweg": {
+      "file": "stop_eimermacherweg.mp3",
+      "text": "Eimermacherweg."
+    },
+    "next_eimermacherweg": {
+      "file": "next_eimermacherweg.mp3",
+      "text": "Nächster Halt: Eimermacherweg."
+    },
+    "next_term_eimermacherweg": {
+      "file": "next_term_eimermacherweg.mp3",
+      "text": "Nächster Halt: Eimermacherweg. Endhaltestelle."
+    },
+    "arr_term_eimermacherweg": {
+      "file": "arr_term_eimermacherweg.mp3",
+      "text": "Endhaltestelle Eimermacherweg. Alle bitte aussteigen!"
+    },
+    "to_eimermacherweg": {
+      "file": "to_eimermacherweg.mp3",
+      "text": "nach Eimermacherweg."
+    },
+    "stop_eisenbahnstrasse": {
+      "file": "stop_eisenbahnstrasse.mp3",
+      "text": "Eisenbahnstraße."
+    },
+    "next_eisenbahnstrasse": {
+      "file": "next_eisenbahnstrasse.mp3",
+      "text": "Nächster Halt: Eisenbahnstraße."
+    },
+    "stop_elbinger_strasse": {
+      "file": "stop_elbinger_strasse.mp3",
+      "text": "Elbinger Straße."
+    },
+    "next_elbinger_strasse": {
+      "file": "next_elbinger_strasse.mp3",
+      "text": "Nächster Halt: Elbinger Straße."
+    },
+    "stop_erbdrostenweg": {
+      "file": "stop_erbdrostenweg.mp3",
+      "text": "Erbdrostenweg."
+    },
+    "next_erbdrostenweg": {
+      "file": "next_erbdrostenweg.mp3",
+      "text": "Nächster Halt: Erbdrostenweg."
+    },
+    "stop_ermlandweg": {
+      "file": "stop_ermlandweg.mp3",
+      "text": "Ermlandweg."
+    },
+    "next_ermlandweg": {
+      "file": "next_ermlandweg.mp3",
+      "text": "Nächster Halt: Ermlandweg."
+    },
+    "stop_feldstiegenkamp": {
+      "file": "stop_feldstiegenkamp.mp3",
+      "text": "Feldstiegenkamp."
+    },
+    "next_feldstiegenkamp": {
+      "file": "next_feldstiegenkamp.mp3",
+      "text": "Nächster Halt: Feldstiegenkamp."
+    },
+    "next_term_feldstiegenkamp": {
+      "file": "next_term_feldstiegenkamp.mp3",
+      "text": "Nächster Halt: Feldstiegenkamp. Endhaltestelle."
+    },
+    "arr_term_feldstiegenkamp": {
+      "file": "arr_term_feldstiegenkamp.mp3",
+      "text": "Endhaltestelle Feldstiegenkamp. Alle bitte aussteigen!"
+    },
+    "to_feldstiegenkamp": {
+      "file": "to_feldstiegenkamp.mp3",
+      "text": "nach Feldstiegenkamp."
+    },
+    "stop_franz_hitze_haus": {
+      "file": "stop_franz_hitze_haus.mp3",
+      "text": "Franz-Hitze-Haus."
+    },
+    "next_franz_hitze_haus": {
+      "file": "next_franz_hitze_haus.mp3",
+      "text": "Nächster Halt: Franz-Hitze-Haus."
+    },
+    "stop_gremmendorf": {
+      "file": "stop_gremmendorf.mp3",
+      "text": "Gremmendorf."
+    },
+    "next_gremmendorf": {
+      "file": "next_gremmendorf.mp3",
+      "text": "Nächster Halt: Gremmendorf."
+    },
+    "stop_gremmendorf_ehrenmal": {
+      "file": "stop_gremmendorf_ehrenmal.mp3",
+      "text": "Gremmendorf Ehrenmal."
+    },
+    "next_gremmendorf_ehrenmal": {
+      "file": "next_gremmendorf_ehrenmal.mp3",
+      "text": "Nächster Halt: Gremmendorf Ehrenmal."
+    },
+    "stop_gremmendorfer_weg": {
+      "file": "stop_gremmendorfer_weg.mp3",
+      "text": "Gremmendorfer Weg."
+    },
+    "next_gremmendorfer_weg": {
+      "file": "next_gremmendorfer_weg.mp3",
+      "text": "Nächster Halt: Gremmendorfer Weg."
+    },
+    "stop_hansaring": {
+      "file": "stop_hansaring.mp3",
+      "text": "Hansaring."
+    },
+    "next_hansaring": {
+      "file": "next_hansaring.mp3",
+      "text": "Nächster Halt: Hansaring."
+    },
+    "next_term_hansaring": {
+      "file": "next_term_hansaring.mp3",
+      "text": "Nächster Halt: Hansaring. Endhaltestelle."
+    },
+    "arr_term_hansaring": {
+      "file": "arr_term_hansaring.mp3",
+      "text": "Endhaltestelle Hansaring. Alle bitte aussteigen!"
+    },
+    "to_hansaring": {
+      "file": "to_hansaring.mp3",
+      "text": "nach Hansaring."
+    },
+    "stop_hauptbahnhof": {
+      "file": "stop_hauptbahnhof.mp3",
+      "text": "Hauptbahnhof."
+    },
+    "next_hauptbahnhof": {
+      "file": "next_hauptbahnhof.mp3",
+      "text": "Nächster Halt: Hauptbahnhof."
+    },
+    "next_term_hauptbahnhof": {
+      "file": "next_term_hauptbahnhof.mp3",
+      "text": "Nächster Halt: Hauptbahnhof. Endhaltestelle."
+    },
+    "arr_term_hauptbahnhof": {
+      "file": "arr_term_hauptbahnhof.mp3",
+      "text": "Endhaltestelle Hauptbahnhof. Alle bitte aussteigen!"
+    },
+    "to_hauptbahnhof": {
+      "file": "to_hauptbahnhof.mp3",
+      "text": "nach Hauptbahnhof."
+    },
+    "stop_haus_angelmodde_twenhoevenweg": {
+      "file": "stop_haus_angelmodde_twenhoevenweg.mp3",
+      "text": "Haus Angelmodde , Twenhövenweg."
+    },
+    "next_haus_angelmodde_twenhoevenweg": {
+      "file": "next_haus_angelmodde_twenhoevenweg.mp3",
+      "text": "Nächster Halt: Haus Angelmodde , Twenhövenweg."
+    },
+    "stop_heidkamp": {
+      "file": "stop_heidkamp.mp3",
+      "text": "Heidkamp."
+    },
+    "next_heidkamp": {
+      "file": "next_heidkamp.mp3",
+      "text": "Nächster Halt: Heidkamp."
+    },
+    "stop_heumannsweg": {
+      "file": "stop_heumannsweg.mp3",
+      "text": "Heumannsweg."
+    },
+    "next_heumannsweg": {
+      "file": "next_heumannsweg.mp3",
+      "text": "Nächster Halt: Heumannsweg."
+    },
+    "stop_hiltrup": {
+      "file": "stop_hiltrup.mp3",
+      "text": "Hiltrup."
+    },
+    "next_hiltrup": {
+      "file": "next_hiltrup.mp3",
+      "text": "Nächster Halt: Hiltrup."
+    },
+    "next_term_hiltrup": {
+      "file": "next_term_hiltrup.mp3",
+      "text": "Nächster Halt: Hiltrup. Endhaltestelle."
+    },
+    "arr_term_hiltrup": {
+      "file": "arr_term_hiltrup.mp3",
+      "text": "Endhaltestelle Hiltrup. Alle bitte aussteigen!"
+    },
+    "to_hiltrup": {
+      "file": "to_hiltrup.mp3",
+      "text": "nach Hiltrup."
+    },
+    "stop_hoher_heckenweg": {
+      "file": "stop_hoher_heckenweg.mp3",
+      "text": "Hoher Heckenweg."
+    },
+    "next_hoher_heckenweg": {
+      "file": "next_hoher_heckenweg.mp3",
+      "text": "Nächster Halt: Hoher Heckenweg."
+    },
+    "stop_homannstrasse_angelmodde_kirche": {
+      "file": "stop_homannstrasse_angelmodde_kirche.mp3",
+      "text": "Homannstraße , Angelmodde Kirche."
+    },
+    "next_homannstrasse_angelmodde_kirche": {
+      "file": "next_homannstrasse_angelmodde_kirche.mp3",
+      "text": "Nächster Halt: Homannstraße , Angelmodde Kirche."
+    },
+    "stop_idenbrockplatz": {
+      "file": "stop_idenbrockplatz.mp3",
+      "text": "Idenbrockplatz."
+    },
+    "next_idenbrockplatz": {
+      "file": "next_idenbrockplatz.mp3",
+      "text": "Nächster Halt: Idenbrockplatz."
+    },
+    "stop_im_moorhock": {
+      "file": "stop_im_moorhock.mp3",
+      "text": "Im Moorhock."
+    },
+    "next_im_moorhock": {
+      "file": "next_im_moorhock.mp3",
+      "text": "Nächster Halt: Im Moorhock."
+    },
+    "stop_josefine_mauser_str": {
+      "file": "stop_josefine_mauser_str.mp3",
+      "text": "Josefine-Mauser-Straße."
+    },
+    "next_josefine_mauser_str": {
+      "file": "next_josefine_mauser_str.mp3",
+      "text": "Nächster Halt: Josefine-Mauser-Straße."
+    },
+    "stop_kanalstrasse": {
+      "file": "stop_kanalstrasse.mp3",
+      "text": "Kanalstraße."
+    },
+    "next_kanalstrasse": {
+      "file": "next_kanalstrasse.mp3",
+      "text": "Nächster Halt: Kanalstraße."
+    },
+    "stop_killingstrasse": {
+      "file": "stop_killingstrasse.mp3",
+      "text": "Killingstraße."
+    },
+    "next_killingstrasse": {
+      "file": "next_killingstrasse.mp3",
+      "text": "Nächster Halt: Killingstraße."
+    },
+    "stop_kinderhaus_kirche": {
+      "file": "stop_kinderhaus_kirche.mp3",
+      "text": "Kinderhaus Kirche."
+    },
+    "next_kinderhaus_kirche": {
+      "file": "next_kinderhaus_kirche.mp3",
+      "text": "Nächster Halt: Kinderhaus Kirche."
+    },
+    "stop_kinderhaus_schulzentrum": {
+      "file": "stop_kinderhaus_schulzentrum.mp3",
+      "text": "Kinderhaus Schulzentrum."
+    },
+    "next_kinderhaus_schulzentrum": {
+      "file": "next_kinderhaus_schulzentrum.mp3",
+      "text": "Nächster Halt: Kinderhaus Schulzentrum."
+    },
+    "next_term_kinderhaus_schulzentrum": {
+      "file": "next_term_kinderhaus_schulzentrum.mp3",
+      "text": "Nächster Halt: Kinderhaus Schulzentrum. Endhaltestelle."
+    },
+    "arr_term_kinderhaus_schulzentrum": {
+      "file": "arr_term_kinderhaus_schulzentrum.mp3",
+      "text": "Endhaltestelle Kinderhaus Schulzentrum. Alle bitte aussteigen!"
+    },
+    "to_kinderhaus_schulzentrum": {
+      "file": "to_kinderhaus_schulzentrum.mp3",
+      "text": "nach Kinderhaus Schulzentrum."
+    },
+    "stop_kristiansandstrasse": {
+      "file": "stop_kristiansandstrasse.mp3",
+      "text": "Kristiansandstraße."
+    },
+    "next_kristiansandstrasse": {
+      "file": "next_kristiansandstrasse.mp3",
+      "text": "Nächster Halt: Kristiansandstraße."
+    },
+    "stop_koenigsberger_strasse": {
+      "file": "stop_koenigsberger_strasse.mp3",
+      "text": "Königsberger Straße."
+    },
+    "next_koenigsberger_strasse": {
+      "file": "next_koenigsberger_strasse.mp3",
+      "text": "Nächster Halt: Königsberger Straße."
+    },
+    "stop_loddenheide_beresa": {
+      "file": "stop_loddenheide_beresa.mp3",
+      "text": "Loddenheide , Beresa."
+    },
+    "next_loddenheide_beresa": {
+      "file": "next_loddenheide_beresa.mp3",
+      "text": "Nächster Halt: Loddenheide , Beresa."
+    },
+    "stop_ludgeriplatz": {
+      "file": "stop_ludgeriplatz.mp3",
+      "text": "Ludgeriplatz."
+    },
+    "next_ludgeriplatz": {
+      "file": "next_ludgeriplatz.mp3",
+      "text": "Nächster Halt: Ludgeriplatz."
+    },
+    "next_term_ludgeriplatz": {
+      "file": "next_term_ludgeriplatz.mp3",
+      "text": "Nächster Halt: Ludgeriplatz. Endhaltestelle."
+    },
+    "arr_term_ludgeriplatz": {
+      "file": "arr_term_ludgeriplatz.mp3",
+      "text": "Endhaltestelle Ludgeriplatz. Alle bitte aussteigen!"
+    },
+    "to_ludgeriplatz": {
+      "file": "to_ludgeriplatz.mp3",
+      "text": "nach Ludgeriplatz."
+    },
+    "stop_mcc_halle_muensterland": {
+      "file": "stop_mcc_halle_muensterland.mp3",
+      "text": "M C C Halle Münsterland."
+    },
+    "next_mcc_halle_muensterland": {
+      "file": "next_mcc_halle_muensterland.mp3",
+      "text": "Nächster Halt: M C C Halle Münsterland."
+    },
+    "stop_martin_niemoeller_strasse": {
+      "file": "stop_martin_niemoeller_strasse.mp3",
+      "text": "Martin-Niemöller-Straße."
+    },
+    "next_martin_niemoeller_strasse": {
+      "file": "next_martin_niemoeller_strasse.mp3",
+      "text": "Nächster Halt: Martin-Niemöller-Straße."
+    },
+    "stop_maximilianstrasse": {
+      "file": "stop_maximilianstrasse.mp3",
+      "text": "Maximilianstraße."
+    },
+    "next_maximilianstrasse": {
+      "file": "next_maximilianstrasse.mp3",
+      "text": "Nächster Halt: Maximilianstraße."
+    },
+    "stop_mecklenbeck": {
+      "file": "stop_mecklenbeck.mp3",
+      "text": "Mecklenbeck."
+    },
+    "next_mecklenbeck": {
+      "file": "next_mecklenbeck.mp3",
+      "text": "Nächster Halt: Mecklenbeck."
+    },
+    "stop_meerwiese_begegnungszentrum": {
+      "file": "stop_meerwiese_begegnungszentrum.mp3",
+      "text": "Meerwiese , Begegnungszentrum."
+    },
+    "next_meerwiese_begegnungszentrum": {
+      "file": "next_meerwiese_begegnungszentrum.mp3",
+      "text": "Nächster Halt: Meerwiese , Begegnungszentrum."
+    },
+    "stop_neubrueckentor": {
+      "file": "stop_neubrueckentor.mp3",
+      "text": "Neubrückentor."
+    },
+    "next_neubrueckentor": {
+      "file": "next_neubrueckentor.mp3",
+      "text": "Nächster Halt: Neubrückentor."
+    },
+    "stop_p_r_nieberdingstrasse": {
+      "file": "stop_p_r_nieberdingstrasse.mp3",
+      "text": "Park und Ride Nieberdingstraße."
+    },
+    "next_p_r_nieberdingstrasse": {
+      "file": "next_p_r_nieberdingstrasse.mp3",
+      "text": "Nächster Halt: Park und Ride Nieberdingstraße."
+    },
+    "stop_pirolweg": {
+      "file": "stop_pirolweg.mp3",
+      "text": "Pirolweg."
+    },
+    "next_pirolweg": {
+      "file": "next_pirolweg.mp3",
+      "text": "Nächster Halt: Pirolweg."
+    },
+    "stop_pumpenhaus_lublinring": {
+      "file": "stop_pumpenhaus_lublinring.mp3",
+      "text": "Pumpenhaus , Lublinring."
+    },
+    "next_pumpenhaus_lublinring": {
+      "file": "next_pumpenhaus_lublinring.mp3",
+      "text": "Nächster Halt: Pumpenhaus , Lublinring."
+    },
+    "stop_rumphorstweg": {
+      "file": "stop_rumphorstweg.mp3",
+      "text": "Rumphorstweg."
+    },
+    "next_rumphorstweg": {
+      "file": "next_rumphorstweg.mp3",
+      "text": "Nächster Halt: Rumphorstweg."
+    },
+    "stop_sibeliusstrasse": {
+      "file": "stop_sibeliusstrasse.mp3",
+      "text": "Sibeliusstraße."
+    },
+    "next_sibeliusstrasse": {
+      "file": "next_sibeliusstrasse.mp3",
+      "text": "Nächster Halt: Sibeliusstraße."
+    },
+    "stop_sprakel_bahnhof": {
+      "file": "stop_sprakel_bahnhof.mp3",
+      "text": "Sprakel Bahnhof."
+    },
+    "next_sprakel_bahnhof": {
+      "file": "next_sprakel_bahnhof.mp3",
+      "text": "Nächster Halt: Sprakel Bahnhof."
+    },
+    "stop_stadtwerke_hafen": {
+      "file": "stop_stadtwerke_hafen.mp3",
+      "text": "Stadtwerke , Hafen."
+    },
+    "next_stadtwerke_hafen": {
+      "file": "next_stadtwerke_hafen.mp3",
+      "text": "Nächster Halt: Stadtwerke , Hafen."
+    },
+    "stop_steinfurter_strasse": {
+      "file": "stop_steinfurter_strasse.mp3",
+      "text": "Steinfurter Straße."
+    },
+    "next_steinfurter_strasse": {
+      "file": "next_steinfurter_strasse.mp3",
+      "text": "Nächster Halt: Steinfurter Straße."
+    },
+    "stop_theater_muenster": {
+      "file": "stop_theater_muenster.mp3",
+      "text": "Theater Münster."
+    },
+    "next_theater_muenster": {
+      "file": "next_theater_muenster.mp3",
+      "text": "Nächster Halt: Theater Münster."
+    },
+    "stop_von_holte_strasse": {
+      "file": "stop_von_holte_strasse.mp3",
+      "text": "Von-Holte-Straße."
+    },
+    "next_von_holte_strasse": {
+      "file": "next_von_holte_strasse.mp3",
+      "text": "Nächster Halt: Von-Holte-Straße."
+    },
+    "stop_von_steuben_strasse": {
+      "file": "stop_von_steuben_strasse.mp3",
+      "text": "Von-Steuben-Straße."
+    },
+    "next_von_steuben_strasse": {
+      "file": "next_von_steuben_strasse.mp3",
+      "text": "Nächster Halt: Von-Steuben-Straße."
+    },
+    "stop_willy_brandt_weg": {
+      "file": "stop_willy_brandt_weg.mp3",
+      "text": "Willy-Brandt-Weg."
+    },
+    "next_willy_brandt_weg": {
+      "file": "next_willy_brandt_weg.mp3",
+      "text": "Nächster Halt: Willy-Brandt-Weg."
+    },
+    "stop_wolbeck_markt": {
+      "file": "stop_wolbeck_markt.mp3",
+      "text": "Wolbeck Markt."
+    },
+    "next_wolbeck_markt": {
+      "file": "next_wolbeck_markt.mp3",
+      "text": "Nächster Halt: Wolbeck Markt."
+    },
+    "stop_wolbeck_nogatstrasse": {
+      "file": "stop_wolbeck_nogatstrasse.mp3",
+      "text": "Wolbeck Nogatstraße."
+    },
+    "next_wolbeck_nogatstrasse": {
+      "file": "next_wolbeck_nogatstrasse.mp3",
+      "text": "Nächster Halt: Wolbeck Nogatstraße."
+    },
+    "next_term_wolbeck_nogatstrasse": {
+      "file": "next_term_wolbeck_nogatstrasse.mp3",
+      "text": "Nächster Halt: Wolbeck Nogatstraße. Endhaltestelle."
+    },
+    "arr_term_wolbeck_nogatstrasse": {
+      "file": "arr_term_wolbeck_nogatstrasse.mp3",
+      "text": "Endhaltestelle Wolbeck Nogatstraße. Alle bitte aussteigen!"
+    },
+    "to_wolbeck_nogatstrasse": {
+      "file": "to_wolbeck_nogatstrasse.mp3",
+      "text": "nach Wolbeck Nogatstraße."
+    },
+    "stop_wolbeck_schulzentrum": {
+      "file": "stop_wolbeck_schulzentrum.mp3",
+      "text": "Wolbeck Schulzentrum."
+    },
+    "next_wolbeck_schulzentrum": {
+      "file": "next_wolbeck_schulzentrum.mp3",
+      "text": "Nächster Halt: Wolbeck Schulzentrum."
+    },
+    "stop_zentrum_nord": {
+      "file": "stop_zentrum_nord.mp3",
+      "text": "Zentrum Nord."
+    },
+    "next_zentrum_nord": {
+      "file": "next_zentrum_nord.mp3",
+      "text": "Nächster Halt: Zentrum Nord."
+    },
+    "stop_ziegeleiteich": {
+      "file": "stop_ziegeleiteich.mp3",
+      "text": "Ziegeleiteich."
+    },
+    "next_ziegeleiteich": {
+      "file": "next_ziegeleiteich.mp3",
+      "text": "Nächster Halt: Ziegeleiteich."
+    },
+    "stop_zumbuschstrasse": {
+      "file": "stop_zumbuschstrasse.mp3",
+      "text": "Zumbuschstraße."
+    },
+    "next_zumbuschstrasse": {
+      "file": "next_zumbuschstrasse.mp3",
+      "text": "Nächster Halt: Zumbuschstraße."
+    },
+    "line_16": {
+      "file": "line_16.mp3",
+      "text": "Linie 16."
+    },
+    "pick_route_16": {
+      "file": "pick_route_16.mp3",
+      "text": "Linie 16. Mecklenbeck."
+    },
+    "depart_16": {
+      "file": "depart_16.mp3",
+      "text": "Linie 16 nach Mecklenbeck. Gute Fahrt!"
+    },
+    "line_9": {
+      "file": "line_9.mp3",
+      "text": "Linie 9."
+    },
+    "pick_route_9": {
+      "file": "pick_route_9.mp3",
+      "text": "Linie 9. Sprakel und Hiltrup."
+    },
+    "depart_9": {
+      "file": "depart_9.mp3",
+      "text": "Linie 9 nach Sprakel und Hiltrup. Gute Fahrt!"
+    },
+    "line_15": {
+      "file": "line_15.mp3",
+      "text": "Linie 15."
+    },
+    "pick_route_15": {
+      "file": "pick_route_15.mp3",
+      "text": "Linie 15. Albachten."
+    },
+    "depart_15": {
+      "file": "depart_15.mp3",
+      "text": "Linie 15 nach Albachten. Gute Fahrt!"
+    },
+    "line_17": {
+      "file": "line_17.mp3",
+      "text": "Linie 17."
+    },
+    "pick_route_17": {
+      "file": "pick_route_17.mp3",
+      "text": "Linie 17. Kinderhaus Schulzentrum."
+    },
+    "depart_17": {
+      "file": "depart_17.mp3",
+      "text": "Linie 17 nach Kinderhaus Schulzentrum. Gute Fahrt!"
+    },
+    "line_8": {
+      "file": "line_8.mp3",
+      "text": "Linie 8."
+    },
+    "pick_route_8": {
+      "file": "pick_route_8.mp3",
+      "text": "Linie 8. Wolbeck."
+    },
+    "depart_8": {
+      "file": "depart_8.mp3",
+      "text": "Linie 8 nach Wolbeck. Gute Fahrt!"
+    },
+    "line_6": {
+      "file": "line_6.mp3",
+      "text": "Linie 6."
+    },
+    "pick_route_6": {
+      "file": "pick_route_6.mp3",
+      "text": "Linie 6. Coerde und Hiltrup."
+    },
+    "depart_6": {
+      "file": "depart_6.mp3",
+      "text": "Linie 6 nach Coerde und Hiltrup. Gute Fahrt!"
+    },
+    "line_n81": {
+      "file": "line_n81.mp3",
+      "text": "Nachtbus N 81."
+    },
+    "pick_route_n81": {
+      "file": "pick_route_n81.mp3",
+      "text": "Der Nachtbus!"
+    },
+    "depart_n81": {
+      "file": "depart_n81.mp3",
+      "text": "Nachtbus N 81 durch Kinderhaus. Gute Fahrt!"
+    },
+    "line_33": {
+      "file": "line_33.mp3",
+      "text": "Linie 33."
+    },
+    "pick_route_33": {
+      "file": "pick_route_33.mp3",
+      "text": "Linie 33. Die Ringlinie."
+    },
+    "depart_33": {
+      "file": "depart_33.mp3",
+      "text": "Linie 33 auf der Ringlinie. Gute Fahrt!"
+    },
+    "line_34": {
+      "file": "line_34.mp3",
+      "text": "Linie 34."
+    },
+    "pick_route_34": {
+      "file": "pick_route_34.mp3",
+      "text": "Linie 34. Die Ringlinie."
+    },
+    "depart_34": {
+      "file": "depart_34.mp3",
+      "text": "Linie 34 auf der Ringlinie. Gute Fahrt!"
+    },
+    "praise_super": {
+      "file": "praise_super.mp3",
+      "text": "Super gemacht!"
+    },
+    "praise_toll": {
+      "file": "praise_toll.mp3",
+      "text": "Toll gefahren!"
+    },
+    "praise_klasse": {
+      "file": "praise_klasse.mp3",
+      "text": "Klasse!"
+    },
+    "praise_prima": {
+      "file": "praise_prima.mp3",
+      "text": "Prima!"
+    },
+    "praise_spitze": {
+      "file": "praise_spitze.mp3",
+      "text": "Das war spitze!"
+    },
+    "praise_fahrer": {
+      "file": "praise_fahrer.mp3",
+      "text": "Du bist ein toller Busfahrer!"
+    },
+    "praise_wunderbar": {
+      "file": "praise_wunderbar.mp3",
+      "text": "Wunderbar!"
+    },
+    "geschafft": {
+      "file": "geschafft.mp3",
+      "text": "Geschafft!"
+    },
+    "pax_1": {
+      "file": "pax_1.mp3",
+      "text": "Ein Fahrgast."
+    },
+    "pax_2": {
+      "file": "pax_2.mp3",
+      "text": "Zwei Fahrgäste."
+    },
+    "pax_3": {
+      "file": "pax_3.mp3",
+      "text": "Drei Fahrgäste."
+    },
+    "pax_4": {
+      "file": "pax_4.mp3",
+      "text": "Vier Fahrgäste."
+    },
+    "pax_5": {
+      "file": "pax_5.mp3",
+      "text": "Fünf Fahrgäste."
+    },
+    "open_doors_prompt": {
+      "file": "open_doors_prompt.mp3",
+      "text": "Mach die Türen auf!"
+    },
+    "stop_first": {
+      "file": "stop_first.mp3",
+      "text": "Erst anhalten, dann Türen auf!"
+    },
+    "people_waiting": {
+      "file": "people_waiting.mp3",
+      "text": "Die Leute warten! Mach die Türen auf."
+    },
+    "wait_boarding": {
+      "file": "wait_boarding.mp3",
+      "text": "Moment, es steigen noch Leute ein!"
+    },
+    "missed_stop": {
+      "file": "missed_stop.mp3",
+      "text": "Ups! Da war eine Haltestelle. Macht nichts, wir fahren weiter."
+    },
+    "haltestelle_word": {
+      "file": "haltestelle_word.mp3",
+      "text": "Haltestelle"
+    },
+    "endhaltestelle_word": {
+      "file": "endhaltestelle_word.mp3",
+      "text": "Endhaltestelle."
+    },
+    "alle_aussteigen": {
+      "file": "alle_aussteigen.mp3",
+      "text": "Alle bitte aussteigen!"
+    },
+    "red_ducks": {
+      "file": "red_ducks.mp3",
+      "text": "Rot! Die Entenfamilie watschelt über die Straße."
+    },
+    "red_oma": {
+      "file": "red_oma.mp3",
+      "text": "Rot! Die Oma geht mit ihrem Enkel rüber."
+    },
+    "red_kids": {
+      "file": "red_kids.mp3",
+      "text": "Rot! Die Kinder gehen über die Straße."
+    },
+    "green_go": {
+      "file": "green_go.mp3",
+      "text": "Grün! Du darfst fahren."
+    },
+    "green_drive": {
+      "file": "green_drive.mp3",
+      "text": "Grün! Weiterfahren!"
+    },
+    "break_pee": {
+      "file": "break_pee.mp3",
+      "text": "Der Busfahrer muss mal Pipi!"
+    },
+    "break_cocoa": {
+      "file": "break_cocoa.mp3",
+      "text": "Der Busfahrer macht eine Kakaopause!"
+    },
+    "break_yummy": {
+      "file": "break_yummy.mp3",
+      "text": "Mmmh, lecker!"
+    },
+    "break_return": {
+      "file": "break_return.mp3",
+      "text": "Der Busfahrer kommt zurück."
+    },
+    "break_turn": {
+      "file": "break_turn.mp3",
+      "text": "Jetzt wenden wir!"
+    },
+    "break_back": {
+      "file": "break_back.mp3",
+      "text": "Und jetzt fahren wir wieder zurück!"
+    },
+    "five_stars": {
+      "file": "five_stars.mp3",
+      "text": "Fünf Sterne! Super!"
+    },
+    "gift_for_you": {
+      "file": "gift_for_you.mp3",
+      "text": "Ein Geschenk für dich!"
+    },
+    "lock_5": {
+      "file": "lock_5.mp3",
+      "text": "Noch ein Geschenk! Dafür brauchst du fünf Sterne."
+    },
+    "lock_10": {
+      "file": "lock_10.mp3",
+      "text": "Noch ein Geschenk! Dafür brauchst du zehn Sterne."
+    },
+    "lock_15": {
+      "file": "lock_15.mp3",
+      "text": "Noch ein Geschenk! Dafür brauchst du fünfzehn Sterne."
+    },
+    "lock_20": {
+      "file": "lock_20.mp3",
+      "text": "Noch ein Geschenk! Dafür brauchst du zwanzig Sterne."
+    },
+    "lock_25": {
+      "file": "lock_25.mp3",
+      "text": "Noch ein Geschenk! Dafür brauchst du fünfundzwanzig Sterne."
+    },
+    "bus_ebus": {
+      "file": "bus_ebus.mp3",
+      "text": "Der leise Elektrobus!"
+    },
+    "bus_gelenk": {
+      "file": "bus_gelenk.mp3",
+      "text": "Der lange Gelenkbus!"
+    },
+    "bus_solo": {
+      "file": "bus_solo.mp3",
+      "text": "Der Solobus!"
+    },
+    "livery_ms": {
+      "file": "livery_ms.mp3",
+      "text": "Stadtwerke-Bus!"
+    },
+    "livery_rainbow": {
+      "file": "livery_rainbow.mp3",
+      "text": "Regenbogen-Bus!"
+    },
+    "livery_ladybug": {
+      "file": "livery_ladybug.mp3",
+      "text": "Marienkäfer-Bus!"
+    },
+    "livery_dino": {
+      "file": "livery_dino.mp3",
+      "text": "Dino-Bus!"
+    },
+    "livery_bee": {
+      "file": "livery_bee.mp3",
+      "text": "Bienen-Bus!"
+    },
+    "livery_space": {
+      "file": "livery_space.mp3",
+      "text": "Weltraum-Bus!"
+    },
+    "unlock_rainbow": {
+      "file": "unlock_rainbow.mp3",
+      "text": "Hurra! Der Regenbogen-Bus!"
+    },
+    "unlock_ladybug": {
+      "file": "unlock_ladybug.mp3",
+      "text": "Hurra! Der Marienkäfer-Bus!"
+    },
+    "unlock_dino": {
+      "file": "unlock_dino.mp3",
+      "text": "Hurra! Der Dino-Bus!"
+    },
+    "unlock_bee": {
+      "file": "unlock_bee.mp3",
+      "text": "Hurra! Der Bienen-Bus!"
+    },
+    "unlock_space": {
+      "file": "unlock_space.mp3",
+      "text": "Hurra! Der Weltraum-Bus!"
+    },
+    "wash_start": {
+      "file": "wash_start.mp3",
+      "text": "Blubb blubb! Der Bus wird sauber."
+    },
+    "charge_start": {
+      "file": "charge_start.mp3",
+      "text": "Der Bus tankt Strom!"
+    },
+    "workshop_open": {
+      "file": "workshop_open.mp3",
+      "text": "Die Räder-Werkstatt! Such dir Reifen und Felgen aus."
+    },
+    "workshop_done": {
+      "file": "workshop_done.mp3",
+      "text": "Toll! Die neuen Räder sind dran."
+    },
+    "track_straight": {
+      "file": "track_straight.mp3",
+      "text": "Immer geradeaus!"
+    },
+    "track_real": {
+      "file": "track_real.mp3",
+      "text": "Mit Kurven durch Münster!"
+    },
+    "tyre_road": {
+      "file": "tyre_road.mp3",
+      "text": "Straßenreifen!"
+    },
+    "tyre_white": {
+      "file": "tyre_white.mp3",
+      "text": "Weißwandreifen!"
+    },
+    "tyre_winter": {
+      "file": "tyre_winter.mp3",
+      "text": "Winterreifen!"
+    },
+    "tyre_monster": {
+      "file": "tyre_monster.mp3",
+      "text": "Monsterreifen!"
+    },
+    "tyre_race": {
+      "file": "tyre_race.mp3",
+      "text": "Rennreifen!"
+    },
+    "tyre_rainbow": {
+      "file": "tyre_rainbow.mp3",
+      "text": "Regenbogenreifen!"
+    },
+    "rim_steel": {
+      "file": "rim_steel.mp3",
+      "text": "Stahlfelge!"
+    },
+    "rim_star": {
+      "file": "rim_star.mp3",
+      "text": "Sternfelge!"
+    },
+    "rim_gold": {
+      "file": "rim_gold.mp3",
+      "text": "Goldfelge!"
+    },
+    "rim_turbine": {
+      "file": "rim_turbine.mp3",
+      "text": "Turbinenfelge!"
+    },
+    "rim_flower": {
+      "file": "rim_flower.mp3",
+      "text": "Blumenfelge!"
+    },
+    "rim_smile": {
+      "file": "rim_smile.mp3",
+      "text": "Lachfelge!"
+    },
+    "rim_football": {
+      "file": "rim_football.mp3",
+      "text": "Fußballfelge!"
+    },
+    "rim_donut": {
+      "file": "rim_donut.mp3",
+      "text": "Donutfelge!"
+    },
+    "night_on": {
+      "file": "night_on.mp3",
+      "text": "Gute Nacht, Münster!"
+    },
+    "night_off": {
+      "file": "night_off.mp3",
+      "text": "Guten Morgen!"
+    },
+    "rain_on": {
+      "file": "rain_on.mp3",
+      "text": "Es regnet! Scheibenwischer an."
+    },
+    "rain_off": {
+      "file": "rain_off.mp3",
+      "text": "Der Regen ist vorbei."
+    },
+    "cam_chase": {
+      "file": "cam_chase.mp3",
+      "text": "Von hinten."
+    },
+    "cam_side": {
+      "file": "cam_side.mp3",
+      "text": "Von der Seite."
+    },
+    "cam_cockpit": {
+      "file": "cam_cockpit.mp3",
+      "text": "Du bist der Busfahrer!"
+    },
+    "cam_look_right": {
+      "file": "cam_look_right.mp3",
+      "text": "Blick zur Haltestelle."
+    },
+    "only_2d": {
+      "file": "only_2d.mp3",
+      "text": "Auf diesem Gerät gibt es nur die 2D-Fahrt."
+    },
+    "siren_fire": {
+      "file": "siren_fire.mp3",
+      "text": "Tatütata! Die Feuerwehr kommt!"
+    },
+    "siren_ambulance": {
+      "file": "siren_ambulance.mp3",
+      "text": "Tatütata! Ein Rettungswagen!"
+    },
+    "siren_police": {
+      "file": "siren_police.mp3",
+      "text": "Tatütata! Die Polizei kommt!"
+    },
+    "garbage_truck": {
+      "file": "garbage_truck.mp3",
+      "text": "Schau mal, das Müllauto!"
+    },
+    "hint_gas": {
+      "file": "hint_gas.mp3",
+      "text": "Drück auf das grüne Gaspedal!"
+    },
+    "hint_doors": {
+      "file": "hint_doors.mp3",
+      "text": "Drück auf den gelben Knopf, dann gehen die Türen auf!"
+    },
+    "hint_brake": {
+      "file": "hint_brake.mp3",
+      "text": "Jetzt bremsen!"
+    },
+    "style_storybook": {
+      "file": "style_storybook.mp3",
+      "text": "Bilderbuch-Welt!"
+    },
+    "style_realistic": {
+      "file": "style_realistic.mp3",
+      "text": "Realistische Bus-Welt!"
+    },
+    "mode_2d": {
+      "file": "mode_2d.mp3",
+      "text": "Zwei-D-Fahrt!"
+    },
+    "mode_3d": {
+      "file": "mode_3d.mp3",
+      "text": "Drei-D-Fahrt!"
+    },
+    "mode_depot": {
+      "file": "mode_depot.mp3",
+      "text": "Zurück ins Bus-Depot!"
+    },
+    "good_ride": {
+      "file": "good_ride.mp3",
+      "text": "Gute Fahrt!"
+    },
+    "continue_ride": {
+      "file": "continue_ride.mp3",
+      "text": "Weiter geht's!"
+    },
+    "hint_gas_hold": {
+      "file": "hint_gas_hold.mp3",
+      "text": "Halt das grüne Gaspedal gedrückt!"
+    },
+    "missed_short": {
+      "file": "missed_short.mp3",
+      "text": "Ups, vorbei! Macht nichts."
+    },
+    "depot_hello": {
+      "file": "depot_hello.mp3",
+      "text": "Such dir einen Bus aus!"
+    },
+    "hint_go": {
+      "file": "hint_go.mp3",
+      "text": "Drück auf den grünen Pfeil!"
+    },
+    "someone_wants_off": {
+      "file": "someone_wants_off.mp3",
+      "text": "Da möchte jemand aussteigen!"
+    },
+    "wash_done": {
+      "file": "wash_done.mp3",
+      "text": "Blitzeblank!"
+    },
+    "charge_full": {
+      "file": "charge_full.mp3",
+      "text": "Der Bus ist voll geladen!"
+    },
+    "loading_3d": {
+      "file": "loading_3d.mp3",
+      "text": "Einen Moment, die Stadt wird aufgebaut."
+    },
+    "home_confirm": {
+      "file": "home_confirm.mp3",
+      "text": "Ins Depot? Dann drück noch einmal!"
+    },
+    "turn_confirm": {
+      "file": "turn_confirm.mp3",
+      "text": "Wenden? Dann drück noch einmal!"
+    }
+  },
+  "byText": {
+    "Albachten.": "stop_albachten",
+    "Nächster Halt: Albachten.": "next_albachten",
+    "Nächster Halt: Albachten. Endhaltestelle.": "next_term_albachten",
+    "Endhaltestelle Albachten. Alle bitte aussteigen!": "arr_term_albachten",
+    "nach Albachten.": "to_albachten",
+    "Altehof , Agathastraße.": "stop_altehof_agathastrasse",
+    "Nächster Halt: Altehof , Agathastraße.": "next_altehof_agathastrasse",
+    "Altstadt , Bült.": "stop_altstadt_buelt",
+    "Nächster Halt: Altstadt , Bült.": "next_altstadt_buelt",
+    "Am Burloh.": "stop_am_burloh",
+    "Nächster Halt: Am Burloh.": "next_am_burloh",
+    "Am Hohen Ufer.": "stop_am_hohen_ufer",
+    "Nächster Halt: Am Hohen Ufer.": "next_am_hohen_ufer",
+    "Anton-Aulke-Straße.": "stop_anton_aulke_strasse",
+    "Nächster Halt: Anton-Aulke-Straße.": "next_anton_aulke_strasse",
+    "Braseweg.": "stop_braseweg",
+    "Nächster Halt: Braseweg.": "next_braseweg",
+    "Brüningheide.": "stop_brueningheide",
+    "Nächster Halt: Brüningheide.": "next_brueningheide",
+    "Nächster Halt: Brüningheide. Endhaltestelle.": "next_term_brueningheide",
+    "Endhaltestelle Brüningheide. Alle bitte aussteigen!": "arr_term_brueningheide",
+    "nach Brüningheide.": "to_brueningheide",
+    "Bült.": "stop_buelt",
+    "Nächster Halt: Bült.": "next_buelt",
+    "Cheruskerring.": "stop_cheruskerring",
+    "Nächster Halt: Cheruskerring.": "next_cheruskerring",
+    "Coerde.": "stop_coerde",
+    "Nächster Halt: Coerde.": "next_coerde",
+    "Nächster Halt: Coerde. Endhaltestelle.": "next_term_coerde",
+    "Endhaltestelle Coerde. Alle bitte aussteigen!": "arr_term_coerde",
+    "nach Coerde.": "to_coerde",
+    "Coerheide.": "stop_coerheide",
+    "Nächster Halt: Coerheide.": "next_coerheide",
+    "Coesfelder Kreuz.": "stop_coesfelder_kreuz",
+    "Nächster Halt: Coesfelder Kreuz.": "next_coesfelder_kreuz",
+    "Dachsleite.": "stop_dachsleite",
+    "Nächster Halt: Dachsleite.": "next_dachsleite",
+    "Eimermacherweg.": "stop_eimermacherweg",
+    "Nächster Halt: Eimermacherweg.": "next_eimermacherweg",
+    "Nächster Halt: Eimermacherweg. Endhaltestelle.": "next_term_eimermacherweg",
+    "Endhaltestelle Eimermacherweg. Alle bitte aussteigen!": "arr_term_eimermacherweg",
+    "nach Eimermacherweg.": "to_eimermacherweg",
+    "Eisenbahnstraße.": "stop_eisenbahnstrasse",
+    "Nächster Halt: Eisenbahnstraße.": "next_eisenbahnstrasse",
+    "Elbinger Straße.": "stop_elbinger_strasse",
+    "Nächster Halt: Elbinger Straße.": "next_elbinger_strasse",
+    "Erbdrostenweg.": "stop_erbdrostenweg",
+    "Nächster Halt: Erbdrostenweg.": "next_erbdrostenweg",
+    "Ermlandweg.": "stop_ermlandweg",
+    "Nächster Halt: Ermlandweg.": "next_ermlandweg",
+    "Feldstiegenkamp.": "stop_feldstiegenkamp",
+    "Nächster Halt: Feldstiegenkamp.": "next_feldstiegenkamp",
+    "Nächster Halt: Feldstiegenkamp. Endhaltestelle.": "next_term_feldstiegenkamp",
+    "Endhaltestelle Feldstiegenkamp. Alle bitte aussteigen!": "arr_term_feldstiegenkamp",
+    "nach Feldstiegenkamp.": "to_feldstiegenkamp",
+    "Franz-Hitze-Haus.": "stop_franz_hitze_haus",
+    "Nächster Halt: Franz-Hitze-Haus.": "next_franz_hitze_haus",
+    "Gremmendorf.": "stop_gremmendorf",
+    "Nächster Halt: Gremmendorf.": "next_gremmendorf",
+    "Gremmendorf Ehrenmal.": "stop_gremmendorf_ehrenmal",
+    "Nächster Halt: Gremmendorf Ehrenmal.": "next_gremmendorf_ehrenmal",
+    "Gremmendorfer Weg.": "stop_gremmendorfer_weg",
+    "Nächster Halt: Gremmendorfer Weg.": "next_gremmendorfer_weg",
+    "Hansaring.": "stop_hansaring",
+    "Nächster Halt: Hansaring.": "next_hansaring",
+    "Nächster Halt: Hansaring. Endhaltestelle.": "next_term_hansaring",
+    "Endhaltestelle Hansaring. Alle bitte aussteigen!": "arr_term_hansaring",
+    "nach Hansaring.": "to_hansaring",
+    "Hauptbahnhof.": "stop_hauptbahnhof",
+    "Nächster Halt: Hauptbahnhof.": "next_hauptbahnhof",
+    "Nächster Halt: Hauptbahnhof. Endhaltestelle.": "next_term_hauptbahnhof",
+    "Endhaltestelle Hauptbahnhof. Alle bitte aussteigen!": "arr_term_hauptbahnhof",
+    "nach Hauptbahnhof.": "to_hauptbahnhof",
+    "Haus Angelmodde , Twenhövenweg.": "stop_haus_angelmodde_twenhoevenweg",
+    "Nächster Halt: Haus Angelmodde , Twenhövenweg.": "next_haus_angelmodde_twenhoevenweg",
+    "Heidkamp.": "stop_heidkamp",
+    "Nächster Halt: Heidkamp.": "next_heidkamp",
+    "Heumannsweg.": "stop_heumannsweg",
+    "Nächster Halt: Heumannsweg.": "next_heumannsweg",
+    "Hiltrup.": "stop_hiltrup",
+    "Nächster Halt: Hiltrup.": "next_hiltrup",
+    "Nächster Halt: Hiltrup. Endhaltestelle.": "next_term_hiltrup",
+    "Endhaltestelle Hiltrup. Alle bitte aussteigen!": "arr_term_hiltrup",
+    "nach Hiltrup.": "to_hiltrup",
+    "Hoher Heckenweg.": "stop_hoher_heckenweg",
+    "Nächster Halt: Hoher Heckenweg.": "next_hoher_heckenweg",
+    "Homannstraße , Angelmodde Kirche.": "stop_homannstrasse_angelmodde_kirche",
+    "Nächster Halt: Homannstraße , Angelmodde Kirche.": "next_homannstrasse_angelmodde_kirche",
+    "Idenbrockplatz.": "stop_idenbrockplatz",
+    "Nächster Halt: Idenbrockplatz.": "next_idenbrockplatz",
+    "Im Moorhock.": "stop_im_moorhock",
+    "Nächster Halt: Im Moorhock.": "next_im_moorhock",
+    "Josefine-Mauser-Straße.": "stop_josefine_mauser_str",
+    "Nächster Halt: Josefine-Mauser-Straße.": "next_josefine_mauser_str",
+    "Kanalstraße.": "stop_kanalstrasse",
+    "Nächster Halt: Kanalstraße.": "next_kanalstrasse",
+    "Killingstraße.": "stop_killingstrasse",
+    "Nächster Halt: Killingstraße.": "next_killingstrasse",
+    "Kinderhaus Kirche.": "stop_kinderhaus_kirche",
+    "Nächster Halt: Kinderhaus Kirche.": "next_kinderhaus_kirche",
+    "Kinderhaus Schulzentrum.": "stop_kinderhaus_schulzentrum",
+    "Nächster Halt: Kinderhaus Schulzentrum.": "next_kinderhaus_schulzentrum",
+    "Nächster Halt: Kinderhaus Schulzentrum. Endhaltestelle.": "next_term_kinderhaus_schulzentrum",
+    "Endhaltestelle Kinderhaus Schulzentrum. Alle bitte aussteigen!": "arr_term_kinderhaus_schulzentrum",
+    "nach Kinderhaus Schulzentrum.": "to_kinderhaus_schulzentrum",
+    "Kristiansandstraße.": "stop_kristiansandstrasse",
+    "Nächster Halt: Kristiansandstraße.": "next_kristiansandstrasse",
+    "Königsberger Straße.": "stop_koenigsberger_strasse",
+    "Nächster Halt: Königsberger Straße.": "next_koenigsberger_strasse",
+    "Loddenheide , Beresa.": "stop_loddenheide_beresa",
+    "Nächster Halt: Loddenheide , Beresa.": "next_loddenheide_beresa",
+    "Ludgeriplatz.": "stop_ludgeriplatz",
+    "Nächster Halt: Ludgeriplatz.": "next_ludgeriplatz",
+    "Nächster Halt: Ludgeriplatz. Endhaltestelle.": "next_term_ludgeriplatz",
+    "Endhaltestelle Ludgeriplatz. Alle bitte aussteigen!": "arr_term_ludgeriplatz",
+    "nach Ludgeriplatz.": "to_ludgeriplatz",
+    "M C C Halle Münsterland.": "stop_mcc_halle_muensterland",
+    "Nächster Halt: M C C Halle Münsterland.": "next_mcc_halle_muensterland",
+    "Martin-Niemöller-Straße.": "stop_martin_niemoeller_strasse",
+    "Nächster Halt: Martin-Niemöller-Straße.": "next_martin_niemoeller_strasse",
+    "Maximilianstraße.": "stop_maximilianstrasse",
+    "Nächster Halt: Maximilianstraße.": "next_maximilianstrasse",
+    "Mecklenbeck.": "stop_mecklenbeck",
+    "Nächster Halt: Mecklenbeck.": "next_mecklenbeck",
+    "Meerwiese , Begegnungszentrum.": "stop_meerwiese_begegnungszentrum",
+    "Nächster Halt: Meerwiese , Begegnungszentrum.": "next_meerwiese_begegnungszentrum",
+    "Neubrückentor.": "stop_neubrueckentor",
+    "Nächster Halt: Neubrückentor.": "next_neubrueckentor",
+    "Park und Ride Nieberdingstraße.": "stop_p_r_nieberdingstrasse",
+    "Nächster Halt: Park und Ride Nieberdingstraße.": "next_p_r_nieberdingstrasse",
+    "Pirolweg.": "stop_pirolweg",
+    "Nächster Halt: Pirolweg.": "next_pirolweg",
+    "Pumpenhaus , Lublinring.": "stop_pumpenhaus_lublinring",
+    "Nächster Halt: Pumpenhaus , Lublinring.": "next_pumpenhaus_lublinring",
+    "Rumphorstweg.": "stop_rumphorstweg",
+    "Nächster Halt: Rumphorstweg.": "next_rumphorstweg",
+    "Sibeliusstraße.": "stop_sibeliusstrasse",
+    "Nächster Halt: Sibeliusstraße.": "next_sibeliusstrasse",
+    "Sprakel Bahnhof.": "stop_sprakel_bahnhof",
+    "Nächster Halt: Sprakel Bahnhof.": "next_sprakel_bahnhof",
+    "Stadtwerke , Hafen.": "stop_stadtwerke_hafen",
+    "Nächster Halt: Stadtwerke , Hafen.": "next_stadtwerke_hafen",
+    "Steinfurter Straße.": "stop_steinfurter_strasse",
+    "Nächster Halt: Steinfurter Straße.": "next_steinfurter_strasse",
+    "Theater Münster.": "stop_theater_muenster",
+    "Nächster Halt: Theater Münster.": "next_theater_muenster",
+    "Von-Holte-Straße.": "stop_von_holte_strasse",
+    "Nächster Halt: Von-Holte-Straße.": "next_von_holte_strasse",
+    "Von-Steuben-Straße.": "stop_von_steuben_strasse",
+    "Nächster Halt: Von-Steuben-Straße.": "next_von_steuben_strasse",
+    "Willy-Brandt-Weg.": "stop_willy_brandt_weg",
+    "Nächster Halt: Willy-Brandt-Weg.": "next_willy_brandt_weg",
+    "Wolbeck Markt.": "stop_wolbeck_markt",
+    "Nächster Halt: Wolbeck Markt.": "next_wolbeck_markt",
+    "Wolbeck Nogatstraße.": "stop_wolbeck_nogatstrasse",
+    "Nächster Halt: Wolbeck Nogatstraße.": "next_wolbeck_nogatstrasse",
+    "Nächster Halt: Wolbeck Nogatstraße. Endhaltestelle.": "next_term_wolbeck_nogatstrasse",
+    "Endhaltestelle Wolbeck Nogatstraße. Alle bitte aussteigen!": "arr_term_wolbeck_nogatstrasse",
+    "nach Wolbeck Nogatstraße.": "to_wolbeck_nogatstrasse",
+    "Wolbeck Schulzentrum.": "stop_wolbeck_schulzentrum",
+    "Nächster Halt: Wolbeck Schulzentrum.": "next_wolbeck_schulzentrum",
+    "Zentrum Nord.": "stop_zentrum_nord",
+    "Nächster Halt: Zentrum Nord.": "next_zentrum_nord",
+    "Ziegeleiteich.": "stop_ziegeleiteich",
+    "Nächster Halt: Ziegeleiteich.": "next_ziegeleiteich",
+    "Zumbuschstraße.": "stop_zumbuschstrasse",
+    "Nächster Halt: Zumbuschstraße.": "next_zumbuschstrasse",
+    "Linie 16.": "line_16",
+    "Linie 16. Mecklenbeck.": "pick_route_16",
+    "Linie 16 nach Mecklenbeck. Gute Fahrt!": "depart_16",
+    "Linie 9.": "line_9",
+    "Linie 9. Sprakel und Hiltrup.": "pick_route_9",
+    "Linie 9 nach Sprakel und Hiltrup. Gute Fahrt!": "depart_9",
+    "Linie 15.": "line_15",
+    "Linie 15. Albachten.": "pick_route_15",
+    "Linie 15 nach Albachten. Gute Fahrt!": "depart_15",
+    "Linie 17.": "line_17",
+    "Linie 17. Kinderhaus Schulzentrum.": "pick_route_17",
+    "Linie 17 nach Kinderhaus Schulzentrum. Gute Fahrt!": "depart_17",
+    "Linie 8.": "line_8",
+    "Linie 8. Wolbeck.": "pick_route_8",
+    "Linie 8 nach Wolbeck. Gute Fahrt!": "depart_8",
+    "Linie 6.": "line_6",
+    "Linie 6. Coerde und Hiltrup.": "pick_route_6",
+    "Linie 6 nach Coerde und Hiltrup. Gute Fahrt!": "depart_6",
+    "Nachtbus N 81.": "line_n81",
+    "Der Nachtbus!": "pick_route_n81",
+    "Nachtbus N 81 durch Kinderhaus. Gute Fahrt!": "depart_n81",
+    "Linie 33.": "line_33",
+    "Linie 33. Die Ringlinie.": "pick_route_33",
+    "Linie 33 auf der Ringlinie. Gute Fahrt!": "depart_33",
+    "Linie 34.": "line_34",
+    "Linie 34. Die Ringlinie.": "pick_route_34",
+    "Linie 34 auf der Ringlinie. Gute Fahrt!": "depart_34",
+    "Super gemacht!": "praise_super",
+    "Toll gefahren!": "praise_toll",
+    "Klasse!": "praise_klasse",
+    "Prima!": "praise_prima",
+    "Das war spitze!": "praise_spitze",
+    "Du bist ein toller Busfahrer!": "praise_fahrer",
+    "Wunderbar!": "praise_wunderbar",
+    "Geschafft!": "geschafft",
+    "Ein Fahrgast.": "pax_1",
+    "Zwei Fahrgäste.": "pax_2",
+    "Drei Fahrgäste.": "pax_3",
+    "Vier Fahrgäste.": "pax_4",
+    "Fünf Fahrgäste.": "pax_5",
+    "Mach die Türen auf!": "open_doors_prompt",
+    "Erst anhalten, dann Türen auf!": "stop_first",
+    "Die Leute warten! Mach die Türen auf.": "people_waiting",
+    "Moment, es steigen noch Leute ein!": "wait_boarding",
+    "Ups! Da war eine Haltestelle. Macht nichts, wir fahren weiter.": "missed_stop",
+    "Haltestelle": "haltestelle_word",
+    "Endhaltestelle.": "endhaltestelle_word",
+    "Alle bitte aussteigen!": "alle_aussteigen",
+    "Rot! Die Entenfamilie watschelt über die Straße.": "red_ducks",
+    "Rot! Die Oma geht mit ihrem Enkel rüber.": "red_oma",
+    "Rot! Die Kinder gehen über die Straße.": "red_kids",
+    "Grün! Du darfst fahren.": "green_go",
+    "Grün! Weiterfahren!": "green_drive",
+    "Der Busfahrer muss mal Pipi!": "break_pee",
+    "Der Busfahrer macht eine Kakaopause!": "break_cocoa",
+    "Mmmh, lecker!": "break_yummy",
+    "Der Busfahrer kommt zurück.": "break_return",
+    "Jetzt wenden wir!": "break_turn",
+    "Und jetzt fahren wir wieder zurück!": "break_back",
+    "Fünf Sterne! Super!": "five_stars",
+    "Ein Geschenk für dich!": "gift_for_you",
+    "Noch ein Geschenk! Dafür brauchst du fünf Sterne.": "lock_5",
+    "Noch ein Geschenk! Dafür brauchst du zehn Sterne.": "lock_10",
+    "Noch ein Geschenk! Dafür brauchst du fünfzehn Sterne.": "lock_15",
+    "Noch ein Geschenk! Dafür brauchst du zwanzig Sterne.": "lock_20",
+    "Noch ein Geschenk! Dafür brauchst du fünfundzwanzig Sterne.": "lock_25",
+    "Der leise Elektrobus!": "bus_ebus",
+    "Der lange Gelenkbus!": "bus_gelenk",
+    "Der Solobus!": "bus_solo",
+    "Stadtwerke-Bus!": "livery_ms",
+    "Regenbogen-Bus!": "livery_rainbow",
+    "Marienkäfer-Bus!": "livery_ladybug",
+    "Dino-Bus!": "livery_dino",
+    "Bienen-Bus!": "livery_bee",
+    "Weltraum-Bus!": "livery_space",
+    "Hurra! Der Regenbogen-Bus!": "unlock_rainbow",
+    "Hurra! Der Marienkäfer-Bus!": "unlock_ladybug",
+    "Hurra! Der Dino-Bus!": "unlock_dino",
+    "Hurra! Der Bienen-Bus!": "unlock_bee",
+    "Hurra! Der Weltraum-Bus!": "unlock_space",
+    "Blubb blubb! Der Bus wird sauber.": "wash_start",
+    "Der Bus tankt Strom!": "charge_start",
+    "Die Räder-Werkstatt! Such dir Reifen und Felgen aus.": "workshop_open",
+    "Toll! Die neuen Räder sind dran.": "workshop_done",
+    "Immer geradeaus!": "track_straight",
+    "Mit Kurven durch Münster!": "track_real",
+    "Straßenreifen!": "tyre_road",
+    "Weißwandreifen!": "tyre_white",
+    "Winterreifen!": "tyre_winter",
+    "Monsterreifen!": "tyre_monster",
+    "Rennreifen!": "tyre_race",
+    "Regenbogenreifen!": "tyre_rainbow",
+    "Stahlfelge!": "rim_steel",
+    "Sternfelge!": "rim_star",
+    "Goldfelge!": "rim_gold",
+    "Turbinenfelge!": "rim_turbine",
+    "Blumenfelge!": "rim_flower",
+    "Lachfelge!": "rim_smile",
+    "Fußballfelge!": "rim_football",
+    "Donutfelge!": "rim_donut",
+    "Gute Nacht, Münster!": "night_on",
+    "Guten Morgen!": "night_off",
+    "Es regnet! Scheibenwischer an.": "rain_on",
+    "Der Regen ist vorbei.": "rain_off",
+    "Von hinten.": "cam_chase",
+    "Von der Seite.": "cam_side",
+    "Du bist der Busfahrer!": "cam_cockpit",
+    "Blick zur Haltestelle.": "cam_look_right",
+    "Auf diesem Gerät gibt es nur die 2D-Fahrt.": "only_2d",
+    "Tatütata! Die Feuerwehr kommt!": "siren_fire",
+    "Tatütata! Ein Rettungswagen!": "siren_ambulance",
+    "Tatütata! Die Polizei kommt!": "siren_police",
+    "Schau mal, das Müllauto!": "garbage_truck",
+    "Drück auf das grüne Gaspedal!": "hint_gas",
+    "Drück auf den gelben Knopf, dann gehen die Türen auf!": "hint_doors",
+    "Jetzt bremsen!": "hint_brake",
+    "Bilderbuch-Welt!": "style_storybook",
+    "Realistische Bus-Welt!": "style_realistic",
+    "Zwei-D-Fahrt!": "mode_2d",
+    "Drei-D-Fahrt!": "mode_3d",
+    "Zurück ins Bus-Depot!": "mode_depot",
+    "Gute Fahrt!": "good_ride",
+    "Weiter geht's!": "continue_ride",
+    "Halt das grüne Gaspedal gedrückt!": "hint_gas_hold",
+    "Ups, vorbei! Macht nichts.": "missed_short",
+    "Such dir einen Bus aus!": "depot_hello",
+    "Drück auf den grünen Pfeil!": "hint_go",
+    "Da möchte jemand aussteigen!": "someone_wants_off",
+    "Blitzeblank!": "wash_done",
+    "Der Bus ist voll geladen!": "charge_full",
+    "Einen Moment, die Stadt wird aufgebaut.": "loading_3d",
+    "Ins Depot? Dann drück noch einmal!": "home_confirm",
+    "Wenden? Dann drück noch einmal!": "turn_confirm"
+  },
+  "stops": {
+    "Albachten": {
+      "stop": "stop_albachten",
+      "next": "next_albachten",
+      "nextTerm": "next_term_albachten",
+      "arrTerm": "arr_term_albachten"
+    },
+    "Altehof / Agathastraße": {
+      "stop": "stop_altehof_agathastrasse",
+      "next": "next_altehof_agathastrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Altstadt / Bült": {
+      "stop": "stop_altstadt_buelt",
+      "next": "next_altstadt_buelt",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Am Burloh": {
+      "stop": "stop_am_burloh",
+      "next": "next_am_burloh",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Am Hohen Ufer": {
+      "stop": "stop_am_hohen_ufer",
+      "next": "next_am_hohen_ufer",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Anton-Aulke-Straße": {
+      "stop": "stop_anton_aulke_strasse",
+      "next": "next_anton_aulke_strasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Braseweg": {
+      "stop": "stop_braseweg",
+      "next": "next_braseweg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Brüningheide": {
+      "stop": "stop_brueningheide",
+      "next": "next_brueningheide",
+      "nextTerm": "next_term_brueningheide",
+      "arrTerm": "arr_term_brueningheide"
+    },
+    "Bült": {
+      "stop": "stop_buelt",
+      "next": "next_buelt",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Cheruskerring": {
+      "stop": "stop_cheruskerring",
+      "next": "next_cheruskerring",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Coerde": {
+      "stop": "stop_coerde",
+      "next": "next_coerde",
+      "nextTerm": "next_term_coerde",
+      "arrTerm": "arr_term_coerde"
+    },
+    "Coerheide": {
+      "stop": "stop_coerheide",
+      "next": "next_coerheide",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Coesfelder Kreuz": {
+      "stop": "stop_coesfelder_kreuz",
+      "next": "next_coesfelder_kreuz",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Dachsleite": {
+      "stop": "stop_dachsleite",
+      "next": "next_dachsleite",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Eimermacherweg": {
+      "stop": "stop_eimermacherweg",
+      "next": "next_eimermacherweg",
+      "nextTerm": "next_term_eimermacherweg",
+      "arrTerm": "arr_term_eimermacherweg"
+    },
+    "Eisenbahnstraße": {
+      "stop": "stop_eisenbahnstrasse",
+      "next": "next_eisenbahnstrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Elbinger Straße": {
+      "stop": "stop_elbinger_strasse",
+      "next": "next_elbinger_strasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Erbdrostenweg": {
+      "stop": "stop_erbdrostenweg",
+      "next": "next_erbdrostenweg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Ermlandweg": {
+      "stop": "stop_ermlandweg",
+      "next": "next_ermlandweg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Feldstiegenkamp": {
+      "stop": "stop_feldstiegenkamp",
+      "next": "next_feldstiegenkamp",
+      "nextTerm": "next_term_feldstiegenkamp",
+      "arrTerm": "arr_term_feldstiegenkamp"
+    },
+    "Franz-Hitze-Haus": {
+      "stop": "stop_franz_hitze_haus",
+      "next": "next_franz_hitze_haus",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Gremmendorf": {
+      "stop": "stop_gremmendorf",
+      "next": "next_gremmendorf",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Gremmendorf Ehrenmal": {
+      "stop": "stop_gremmendorf_ehrenmal",
+      "next": "next_gremmendorf_ehrenmal",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Gremmendorfer Weg": {
+      "stop": "stop_gremmendorfer_weg",
+      "next": "next_gremmendorfer_weg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Hansaring": {
+      "stop": "stop_hansaring",
+      "next": "next_hansaring",
+      "nextTerm": "next_term_hansaring",
+      "arrTerm": "arr_term_hansaring"
+    },
+    "Hauptbahnhof": {
+      "stop": "stop_hauptbahnhof",
+      "next": "next_hauptbahnhof",
+      "nextTerm": "next_term_hauptbahnhof",
+      "arrTerm": "arr_term_hauptbahnhof"
+    },
+    "Haus Angelmodde / Twenhövenweg": {
+      "stop": "stop_haus_angelmodde_twenhoevenweg",
+      "next": "next_haus_angelmodde_twenhoevenweg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Heidkamp": {
+      "stop": "stop_heidkamp",
+      "next": "next_heidkamp",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Heumannsweg": {
+      "stop": "stop_heumannsweg",
+      "next": "next_heumannsweg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Hiltrup": {
+      "stop": "stop_hiltrup",
+      "next": "next_hiltrup",
+      "nextTerm": "next_term_hiltrup",
+      "arrTerm": "arr_term_hiltrup"
+    },
+    "Hoher Heckenweg": {
+      "stop": "stop_hoher_heckenweg",
+      "next": "next_hoher_heckenweg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Homannstraße / Angelmodde Kirche": {
+      "stop": "stop_homannstrasse_angelmodde_kirche",
+      "next": "next_homannstrasse_angelmodde_kirche",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Idenbrockplatz": {
+      "stop": "stop_idenbrockplatz",
+      "next": "next_idenbrockplatz",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Im Moorhock": {
+      "stop": "stop_im_moorhock",
+      "next": "next_im_moorhock",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Josefine-Mauser-Str.": {
+      "stop": "stop_josefine_mauser_str",
+      "next": "next_josefine_mauser_str",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Kanalstraße": {
+      "stop": "stop_kanalstrasse",
+      "next": "next_kanalstrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Killingstraße": {
+      "stop": "stop_killingstrasse",
+      "next": "next_killingstrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Kinderhaus Kirche": {
+      "stop": "stop_kinderhaus_kirche",
+      "next": "next_kinderhaus_kirche",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Kinderhaus Schulzentrum": {
+      "stop": "stop_kinderhaus_schulzentrum",
+      "next": "next_kinderhaus_schulzentrum",
+      "nextTerm": "next_term_kinderhaus_schulzentrum",
+      "arrTerm": "arr_term_kinderhaus_schulzentrum"
+    },
+    "Kristiansandstraße": {
+      "stop": "stop_kristiansandstrasse",
+      "next": "next_kristiansandstrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Königsberger Straße": {
+      "stop": "stop_koenigsberger_strasse",
+      "next": "next_koenigsberger_strasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Loddenheide / Beresa": {
+      "stop": "stop_loddenheide_beresa",
+      "next": "next_loddenheide_beresa",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Ludgeriplatz": {
+      "stop": "stop_ludgeriplatz",
+      "next": "next_ludgeriplatz",
+      "nextTerm": "next_term_ludgeriplatz",
+      "arrTerm": "arr_term_ludgeriplatz"
+    },
+    "MCC Halle Münsterland": {
+      "stop": "stop_mcc_halle_muensterland",
+      "next": "next_mcc_halle_muensterland",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Martin-Niemöller-Straße": {
+      "stop": "stop_martin_niemoeller_strasse",
+      "next": "next_martin_niemoeller_strasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Maximilianstraße": {
+      "stop": "stop_maximilianstrasse",
+      "next": "next_maximilianstrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Mecklenbeck": {
+      "stop": "stop_mecklenbeck",
+      "next": "next_mecklenbeck",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Meerwiese / Begegnungszentrum": {
+      "stop": "stop_meerwiese_begegnungszentrum",
+      "next": "next_meerwiese_begegnungszentrum",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Neubrückentor": {
+      "stop": "stop_neubrueckentor",
+      "next": "next_neubrueckentor",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "P+R Nieberdingstraße": {
+      "stop": "stop_p_r_nieberdingstrasse",
+      "next": "next_p_r_nieberdingstrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Pirolweg": {
+      "stop": "stop_pirolweg",
+      "next": "next_pirolweg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Pumpenhaus / Lublinring": {
+      "stop": "stop_pumpenhaus_lublinring",
+      "next": "next_pumpenhaus_lublinring",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Rumphorstweg": {
+      "stop": "stop_rumphorstweg",
+      "next": "next_rumphorstweg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Sibeliusstraße": {
+      "stop": "stop_sibeliusstrasse",
+      "next": "next_sibeliusstrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Sprakel Bahnhof": {
+      "stop": "stop_sprakel_bahnhof",
+      "next": "next_sprakel_bahnhof",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Stadtwerke / Hafen": {
+      "stop": "stop_stadtwerke_hafen",
+      "next": "next_stadtwerke_hafen",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Steinfurter Straße": {
+      "stop": "stop_steinfurter_strasse",
+      "next": "next_steinfurter_strasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "THEATER Münster": {
+      "stop": "stop_theater_muenster",
+      "next": "next_theater_muenster",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Von-Holte-Straße": {
+      "stop": "stop_von_holte_strasse",
+      "next": "next_von_holte_strasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Von-Steuben-Straße": {
+      "stop": "stop_von_steuben_strasse",
+      "next": "next_von_steuben_strasse",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Willy-Brandt-Weg": {
+      "stop": "stop_willy_brandt_weg",
+      "next": "next_willy_brandt_weg",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Wolbeck Markt": {
+      "stop": "stop_wolbeck_markt",
+      "next": "next_wolbeck_markt",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Wolbeck Nogatstraße": {
+      "stop": "stop_wolbeck_nogatstrasse",
+      "next": "next_wolbeck_nogatstrasse",
+      "nextTerm": "next_term_wolbeck_nogatstrasse",
+      "arrTerm": "arr_term_wolbeck_nogatstrasse"
+    },
+    "Wolbeck Schulzentrum": {
+      "stop": "stop_wolbeck_schulzentrum",
+      "next": "next_wolbeck_schulzentrum",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Zentrum Nord": {
+      "stop": "stop_zentrum_nord",
+      "next": "next_zentrum_nord",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Ziegeleiteich": {
+      "stop": "stop_ziegeleiteich",
+      "next": "next_ziegeleiteich",
+      "nextTerm": null,
+      "arrTerm": null
+    },
+    "Zumbuschstraße": {
+      "stop": "stop_zumbuschstrasse",
+      "next": "next_zumbuschstrasse",
+      "nextTerm": null,
+      "arrTerm": null
+    }
+  }
+}

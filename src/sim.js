@@ -94,6 +94,7 @@ export function setBrake(on) {
 
 export function pressDoors() {
   if (state.turnaround.phase !== 'none') return;
+  if (state.doorsOpen ? state.doorAnim < 0.95 : state.doorAnim > 0.05) return; // still moving: hammering on the button changes nothing
   if (state.speedMs > 0.3) {
     emit('doorsBlocked');
   } else if (!state.doorsOpen) {
@@ -291,15 +292,20 @@ function stepDriving(dt) {
   }
 
   // Announce the next stop half way, then somebody presses the stop button.
+  // A pedestrian light before the stop comes first, otherwise "Rot!" and "Nächster Halt" would fight each other.
   if (!state.halted && state.speedMs > 1) {
     const from = state.nextIdx > 0 ? trip.stops[state.nextIdx - 1].at : 0;
     const target = trip.stops[state.nextIdx];
     const progress = (state.tripM - from) / Math.max(1, target.at - from);
-    if (progress > 0.42 && state.announcedIdx < state.nextIdx) {
+    const light = trip.crossings[state.crossing.idx];
+    const lightFirst = Boolean(light && light.at < target.at);
+    const calm = !lightFirst && (state.crossing.idx === 0 || state.crossing.timer > 1.6);
+    if (((progress > 0.42 && calm) || (progress > 0.8 && !lightFirst)) && state.announcedIdx < state.nextIdx) {
       state.announcedIdx = state.nextIdx;
+      state.announcedAt = state.time;
       emit('announce', target);
     }
-    if (progress > 0.6 && !state.stopRequested && !target.isTerminus && state.aboard.length > 1
+    if (progress > 0.6 && state.announcedIdx === state.nextIdx && state.time - state.announcedAt > 1.5 && !state.stopRequested && !target.isTerminus && state.aboard.length > 1
       && hash32(state.tripNo, state.nextIdx) % 4 !== 0) {
       state.stopRequested = true;
       emit('stopRequest');
@@ -377,6 +383,14 @@ function stepTurnaround(dt) {
   else if (ta.phase === 'break') setPhase('return');
   else if (ta.phase === 'return') setPhase('turn');
   else setPhase('none');
+}
+
+/** A tap during the break: on to the next picture. Turning round itself is always shown completely. */
+export function advanceBreak() {
+  const ta = state.turnaround;
+  if (!['out', 'break', 'return'].includes(ta.phase) || ta.timer < 0.5) return false;
+  setPhase({ out: 'break', break: 'return', return: 'turn' }[ta.phase]);
+  return true;
 }
 
 export const breakProgress = () => clamp(state.turnaround.timer / (PHASE_SECONDS[state.turnaround.phase] || 1), 0, 1);

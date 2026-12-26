@@ -13,6 +13,7 @@ import { circle, fillRR, FONT, makeCanvas, vGrad } from './draw2d.js';
 import { wheelGeometry, wheelTexture } from './wheels3d.js';
 import { tyreById } from './wheels.js';
 import { clamp } from './rng.js';
+import { LOOK_2D, LOOK_3D } from './visualStyle.js';
 
 const HW = BODY.half;
 const Y0 = BODY.skirt;
@@ -23,6 +24,10 @@ const PX = 1.7; // texture pixels per centimetre
 const END_F = 0.3;
 const END_R = 0.25;
 const zOf = (d) => d - FRONT_M;
+/** Room for a wheel: nothing of the body may stand between `inner` and the outside within `half` metres of the axle. */
+export const ARCH = { inner: 0.76, half: 0.62, top: 1.05 };
+/** Seats above a wheel stand on the wheel box, as in a real low-floor bus. */
+const seatLift = (spec, d) => (spec.axles.some((a) => Math.abs(a - d) < ARCH.half + 0.3) ? 0.23 : 0);
 
 // ------------------------------------------------------------------ surfaces
 
@@ -130,7 +135,15 @@ function roof(k, d0, d1, color) {
 
 // ------------------------------------------------------------------ textures
 
-function sideTexture(spec, livery, facing, electric) {
+/** Paint: matt like in a painted book, or lacquer with a clear coat that mirrors the sky. */
+function lacquer(style, options) {
+  const { roughness, metalness, clearcoat, env } = LOOK_3D[style].bus;
+  const o = { roughness, metalness, envMapIntensity: env, ...options };
+  return clearcoat ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat, clearcoatRoughness: 0.07 }) : new THREE.MeshStandardMaterial(o);
+}
+const pen = (g, width) => Object.assign(g, { strokeStyle: LOOK_2D.storybook.ink, lineWidth: width, lineJoin: 'round', lineCap: 'round' });
+
+function sideTexture(spec, livery, facing, electric, style) {
   const len = spec.len * 100;
   const h = H * 100;
   const c = makeCanvas(len * PX, h * PX);
@@ -150,11 +163,52 @@ function sideTexture(spec, livery, facing, electric) {
     g.lineTo(x, h);
     g.stroke();
   }
+  const place = (d) => (facing > 0 ? len - d * 100 : d * 100); // metres behind the front -> place in the picture
+  if (style === 'storybook') {
+    pen(g, 4.5);
+    for (const y of [bottom + 5, (Y1 - YS) * 100, h - 3]) {
+      g.beginPath();
+      g.moveTo(0, y);
+      g.lineTo(len, y);
+      g.stroke();
+    }
+    for (const a of spec.axles) {
+      g.beginPath();
+      g.arc(place(a), (Y1 - 0.43) * 100, 66, Math.PI, 0);
+      g.stroke();
+    }
+    pen(g, 3);
+    for (const [a, b] of facing > 0 ? spec.panesRight : spec.panesLeft) {
+      g.strokeRect(Math.min(place(a), place(b)) - 3, top + 6, (b - a) * 100 + 6, bottom - top - 12);
+    }
+  } else {
+    // Light on the shoulder, dirt above the road, shadow round the wheels
+    g.fillStyle = vGrad(g, bottom, h, 'rgba(255,255,255,.16)', 'rgba(255,255,255,0)', 'rgba(20,24,30,.05)', 'rgba(40,36,30,.34)');
+    g.fillRect(0, bottom, len, h - bottom);
+    for (const a of spec.axles) {
+      const y = (Y1 - 0.43) * 100;
+      const f = g.createRadialGradient(place(a), y, 58, place(a), y, 92);
+      f.addColorStop(0, 'rgba(15,14,12,.5)');
+      f.addColorStop(1, 'rgba(15,14,12,0)');
+      g.fillStyle = f;
+      g.fillRect(place(a) - 92, y - 92, 184, 184);
+    }
+    // Service flaps with their shadow gaps
+    g.lineWidth = 1.3;
+    for (let x = 60; x < len - 60; x += 150) {
+      const d = facing > 0 ? (len - x) / 100 : x / 100;
+      if (spec.axles.some((a) => Math.abs(a - d - 0.2) < 1.1) || spec.doors.some((q) => facing > 0 && Math.abs(q - d) < 1.6)) continue;
+      g.strokeStyle = 'rgba(0,10,25,.45)';
+      g.strokeRect(x, h - 62, 92, 50);
+      g.strokeStyle = 'rgba(255,255,255,.22)';
+      g.strokeRect(x + 1.4, h - 60.6, 92, 50);
+    }
+  }
   return toTexture(c);
 }
 
 /** Front or rear face; x runs from the bus' left to its right as seen from outside mirrored by the uv. */
-function faceTexture(livery, line, rear) {
+function faceTexture(livery, line, rear, style) {
   const c = makeCanvas(512, 546);
   const g = c.getContext('2d');
   const y = (m) => (1 - (m - Y0) / H) * 546;
@@ -183,6 +237,28 @@ function faceTexture(livery, line, rear) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(`MS·SW ${line.num}`, 256, y(0.58) + 16, 124);
+  if (style === 'storybook') {
+    pen(g, 6);
+    for (const q of rear ? [1.42, 0.38] : [1.14, 0.38]) {
+      g.beginPath();
+      g.moveTo(0, y(q));
+      g.lineTo(512, y(q));
+      g.stroke();
+    }
+    for (const x of [3, 509]) {
+      g.beginPath();
+      g.moveTo(x, y(rear ? 2.9 : 1.14));
+      g.lineTo(x, y(0.3));
+      g.stroke();
+    }
+  } else {
+    g.fillStyle = vGrad(g, y(1.2), 546, 'rgba(255,255,255,.12)', 'rgba(255,255,255,0)', 'rgba(35,32,28,.36)');
+    g.fillRect(0, y(1.2), 512, 546 - y(1.2));
+    g.strokeStyle = 'rgba(0,8,20,.4)'; // gaps of bonnet and bumper
+    g.lineWidth = 2;
+    g.strokeRect(-4, y(0.66), 520, y(0.3) - y(0.66));
+    if (rear) g.strokeRect(84, y(1.36), 344, y(0.72) - y(1.36));
+  }
   return toTexture(c);
 }
 
@@ -197,18 +273,15 @@ export class Bus3D {
     this.root = new THREE.Group();
     this.glowMap = glowMap;
     this.key = '';
-    this.custom = new Map(); // home-made Blender models by type
-    this.customList = null;
   }
 
   /** (Re)builds the bus when type, paint, wheels or line were changed. */
   ensure(state, line, dest) {
-    const key = [state.busType, state.livery, line.id, state.tyre, state.rim].join('_');
+    const key = [state.busType, state.livery, line.id, state.tyre, state.rim, state.visualStyle].join('_');
     if (key !== this.key) {
       this.key = key;
       this.fit = { tyre: state.tyre, rim: state.rim };
-      this._build(state.busType, liveryById(state.livery), line);
-      this._loadCustom(state.busType, key);
+      this._build(state.busType, liveryById(state.livery), line, state.visualStyle);
     }
     if (dest !== this.dest) {
       this.dest = dest;
@@ -216,9 +289,7 @@ export class Bus3D {
     }
   }
 
-  _build(type, livery, line) {
-    this.customModel?.removeFromParent();
-    this.customModel = null;
+  _build(type, livery, line, style) {
     disposeGroup(this.root);
     for (const m of Object.values(this.mats || {})) {
       m.map?.dispose();
@@ -232,12 +303,12 @@ export class Bus3D {
     Object.assign(this, { spec, type, dest: '', passengerKey: null, wasNight: null });
 
     this.mats = {
-      right: new THREE.MeshStandardMaterial({ map: sideTexture(spec, livery, 1, electric), roughness: 0.3, metalness: 0.05 }),
-      left: new THREE.MeshStandardMaterial({ map: sideTexture(spec, livery, -1, electric), roughness: 0.3, metalness: 0.05 }),
-      front: new THREE.MeshStandardMaterial({ map: faceTexture(livery, line, false), roughness: 0.3, metalness: 0.05, side: THREE.DoubleSide }),
-      rear: new THREE.MeshStandardMaterial({ map: faceTexture(livery, line, true), roughness: 0.3, metalness: 0.05 }),
-      roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }),
-      trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }),
+      right: lacquer(style, { map: sideTexture(spec, livery, 1, electric, style) }),
+      left: lacquer(style, { map: sideTexture(spec, livery, -1, electric, style) }),
+      front: lacquer(style, { map: faceTexture(livery, line, false, style), side: THREE.DoubleSide }),
+      rear: lacquer(style, { map: faceTexture(livery, line, true, style) }),
+      roof: lacquer(style, { vertexColors: true }),
+      trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: style === 'storybook' ? 0.9 : 0.5 }),
       inside: selfLit(),
       cab: selfLit(),
       glass: GLASS(),
@@ -304,23 +375,46 @@ export class Bus3D {
       }
     }
     roof(k, d0, d1, livery.roof);
+    // Rain gutter, rubber lips round the wheels, marker lamps
+    for (const s of [-1, 1]) {
+      k.box('trim', s * (HW + 0.004), YS - 0.012, (zOf(d0) + zOf(d1)) / 2, 0.022, 0.03, d1 - d0, mix(livery.body, '#101820', 0.5), { bottom: true });
+      for (const a of spec.axles) {
+        if (a < d0 || a > d1) continue;
+        const lip = new THREE.TorusGeometry(0.612, 0.024, 6, 22, Math.PI).rotateY(Math.PI / 2);
+        k.geom('trim', lip, '#14181c', new THREE.Matrix4().makeTranslation(s * (HW + 0.004), 0.43, zOf(a)));
+        lip.dispose();
+      }
+      for (let d = d0 + 0.9; d < d1 - 0.3; d += 2.2) {
+        const taken = spec.axles.some((a) => Math.abs(a - d) < 0.72) || (s > 0 && spec.doors.some((q) => Math.abs(q - d) < spec.doorW / 2 + 0.15));
+        if (!taken) k.box('trim', s * (HW + 0.006), 0.62, zOf(d), 0.02, 0.045, 0.1, '#ff9d2e', { bottom: true });
+      }
+    }
 
     // Inside: floor, ceiling with light strips, seats, yellow poles
     const mid = (zOf(d0) + zOf(d1)) / 2;
     const len = d1 - d0;
-    k.box('inside', 0, 0.3, mid, HW * 2 - 0.12, 0.07, len, '#5c6873', { bottom: true });
+    // The floor is narrow between the wheels, so that nothing of the body covers a rim.
+    const floor = (a, b, w) => { if (b - a > 0.01) k.box('inside', 0, 0.3, (zOf(a) + zOf(b)) / 2, w, 0.07, b - a, '#5c6873', { bottom: true }); };
+    let at = d0;
+    for (const a of spec.axles) {
+      if (a < d0 || a > d1) continue;
+      floor(at, a - ARCH.half, HW * 2 - 0.12);
+      floor(a - ARCH.half, a + ARCH.half, ARCH.inner * 2);
+      at = a + ARCH.half;
+    }
+    floor(at, d1, HW * 2 - 0.12);
     k.quad('inside', [-1.2, 2.68, zOf(d0)], [1.2, 2.68, zOf(d0)], [1.2, 2.68, zOf(d1)], [-1.2, 2.68, zOf(d1)], '#eef2f5');
     for (const x of [-0.55, 0.55]) k.quad('strip', [x - 0.07, 2.67, zOf(d0) + 0.9], [x + 0.07, 2.67, zOf(d0) + 0.9], [x + 0.07, 2.67, zOf(d1) - 0.3], [x - 0.07, 2.67, zOf(d1) - 0.3], '#ffffff');
     for (const s of spec.seats) {
       if (s.d < d0 || s.d > d1) continue;
       const z = zOf(s.d);
-      for (const dx of [-0.22, 0.22]) {
-        const x = s.x + dx * 0.98;
-        k.box('inside', x, 0.84, z, 0.4, 0.1, 0.42, '#2f6fc0');
-        k.box('inside', x, 0.92, z + 0.24, 0.4, 0.6, 0.08, '#3b7fd4', { bottom: true });
+      const up = seatLift(spec, s.d);
+      for (const dx of [-0.2, 0.2]) {
+        k.box('inside', s.x + dx, 0.84 + up, z, 0.37, 0.1, 0.42, '#2f6fc0', { bottom: true });
+        k.box('inside', s.x + dx, 0.92 + up, z + 0.24, 0.37, 0.6, 0.08, '#3b7fd4', { bottom: true });
       }
-      k.box('inside', s.x, 0.36, z + 0.03, 0.66, 0.48, 0.34, '#8a97a3');
-      k.box('inside', s.x, 1.52, z + 0.24, 0.66, 0.05, 0.05, '#ffd21f', { bottom: true });
+      if (!up) k.box('inside', s.x, 0.36, z + 0.03, 0.66, 0.48, 0.34, '#8a97a3');
+      k.box('inside', s.x, 1.52 + up, z + 0.24, 0.66, 0.05, 0.05, '#ffd21f', { bottom: true });
     }
     for (const d of spec.doors) {
       if (d < d0 || d > d1) continue;
@@ -336,13 +430,17 @@ export class Bus3D {
     for (const a of spec.axles) {
       if (a < d0 || a > d1) continue;
       for (const s of [-1, 1]) {
-        k.box('inside', s * 0.98, 0.36, zOf(a), 0.42, 0.72, 1.24, '#7c8994');
+        // Wheel box as seen by the passengers: inner wall, lid and two ends. Its outer side stays open.
+        const [x0, x1] = [ARCH.inner, HW - 0.07];
+        k.box('inside', s * (x0 - 0.02), 0.36, zOf(a), 0.04, 0.72, ARCH.half * 2, '#7c8994');
+        k.box('inside', (s * (x0 + x1)) / 2, ARCH.top, zOf(a), x1 - x0, 0.03, ARCH.half * 2, '#7c8994', { bottom: true });
+        for (const e of [-1, 1]) k.box('inside', (s * (x0 + x1)) / 2, 0.36, zOf(a) + e * (ARCH.half - 0.01), x1 - x0, 0.7, 0.02, '#7c8994');
         const tunnel = new THREE.CylinderGeometry(0.6, 0.6, 0.5, 18, 1, true).rotateZ(Math.PI / 2);
         for (let i = 0; i < tunnel.attributes.normal.count * 3; i++) tunnel.attributes.normal.array[i] *= -1;
         const ix = tunnel.index.array;
         for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
         k.geom('trim', tunnel, '#14181c', new THREE.Matrix4().makeTranslation(s * (HW - 0.25), 0.43, zOf(a)));
-        k.box('trim', s * 0.76, 0.24, zOf(a), 0.03, 0.8, 1.2, '#14181c');
+        k.box('trim', s * (ARCH.inner + 0.015), 0.24, zOf(a), 0.03, 0.8, 1.2, '#14181c');
       }
     }
 
@@ -373,6 +471,7 @@ export class Bus3D {
     patch(k, 'led', f, strip(-0.76, 0.76, 10), strip(2.57, 2.84, 3), '#ffffff', { out: 0.012, uv: (u, y) => [(0.76 - u) / 1.52, (y - 2.57) / 0.27] });
     for (const s of [-1, 1]) {
       const [a, b] = s > 0 ? [0.44, 0.86] : [-0.86, -0.44];
+      patch(k, 'trim', f, strip(a - 0.05, b + 0.03), strip(0.705, 0.985, 3), '#10171e', { out: 0.006 }); // housing
       patch(k, 'head', f, strip(a, b), strip(0.77, 0.93, 2), '#ffffff', { out: 0.012 });
       patch(k, s > 0 ? 'amberR' : 'amberL', f, strip(...(s > 0 ? [0.89, 0.985] : [-0.985, -0.89]), 4), strip(0.76, 0.96, 2), '#ffffff', { out: 0.016 });
       // Mirrors on long arms
@@ -395,6 +494,7 @@ export class Bus3D {
     patch(k, 'ledRear', f, strip(-0.3, 0.3), strip(2.5, 2.8, 2), '#ffffff', { place, flip: true, out: 0.012, uv: (u, y) => [(u + 0.3) / 0.6, (y - 2.5) / 0.3] });
     for (const s of [-1, 1]) {
       const [a, b] = s > 0 ? [0.8, 0.96] : [-0.96, -0.8];
+      patch(k, 'trim', f, strip(a - 0.02, b + 0.02), strip(0.96, 1.75, 5), '#14191f', { place, flip: true, out: 0.007 });
       patch(k, 'tail', f, strip(a, b), strip(1.0, 1.5, 3), '#ffffff', { place, flip: true, out: 0.014 });
       patch(k, s > 0 ? 'amberR' : 'amberL', f, strip(a, b), strip(1.54, 1.7, 2), '#ffffff', { place, flip: true, out: 0.014 });
     }
@@ -407,13 +507,35 @@ export class Bus3D {
       g.dispose();
     };
     const soft = mix(livery.roof, '#7b8894', 0.18);
+    /** Air conditioning on a slab: round fans in dark rings, and slats. */
+    const fans = (h, ...places) => {
+      for (const d of places) {
+        const y = Y1 - 0.03 + h;
+        k.cyl('trim', 0, y - 0.01, zOf(d), 0.34, 0.34, 0.035, '#2b333b', 18);
+        k.disc('trim', 0, y + 0.028, zOf(d), 0.29, '#4b5761', 18);
+        for (let i = 0; i < 4; i++) k.at(0, y + 0.032, zOf(d), (i * Math.PI) / 4, () => k.box('trim', 0, 0, 0, 0.56, 0.008, 0.035, '#1b2228'));
+        k.cyl('trim', 0, y, zOf(d), 0.07, 0.07, 0.05, '#1b2228', 10);
+      }
+    };
+    const slats = (h, w, a, b) => {
+      for (let d = a; d < b; d += 0.11) k.box('trim', 0, Y1 - 0.035 + h, zOf(d), w, 0.014, 0.04, '#67737e');
+    };
     if (electric) {
       slab(3.6, 10.9, 1.86, 0.36, soft);
+      fans(0.36, 4.5, 5.5);
+      slats(0.36, 1.3, 6.3, 7.3);
+      for (const d of [6, 7.6, 9.2]) k.box('trim', 0, Y1 + 0.328, zOf(d), 1.72, 0.008, 0.025, '#8b97a2');
       for (const s of [-1, 1]) k.box('trim', s * 0.945, Y1 + 0.02, zOf(7.25), 0.02, 0.07, 7, livery.accent, { bottom: true });
     } else if (isFront) {
       slab(3.3, 5.3, 1.6, 0.3, soft);
       slab(d1 - 3.6, d1 - 1.4, 1.6, 0.3, soft);
-    } else slab(d0 + 1.6, d0 + 3.8, 1.6, 0.3, soft);
+      fans(0.3, 3.9, 4.7);
+      slats(0.3, 1.1, d1 - 3.2, d1 - 1.8);
+    } else {
+      slab(d0 + 1.6, d0 + 3.8, 1.6, 0.3, soft);
+      fans(0.3, d0 + 2.3, d0 + 3.1);
+    }
+    if (isFront) k.box('roof', 0, Y1 - 0.005, zOf(2.5), 0.75, 0.05, 0.75, mix(livery.roof, '#ffffff', 0.4)); // roof hatch
   }
 
   _bellows(spec) {
@@ -462,6 +584,7 @@ export class Bus3D {
     k.box('trim', 0, 0, w / 2 - t / 2, 0.05, h, t, '#141d26');
     k.box('trim', 0, 0, 0, 0.05, 0.1, w, '#141d26', { bottom: true });
     k.box('trim', 0, h - t, 0, 0.05, t, w, '#141d26', { bottom: true });
+    for (const e of [-1, 1]) k.box('trim', 0.004, 0, e * (w / 2 - 0.008), 0.068, h, 0.02, '#07090b'); // rubber where the leaves meet
     k.quad('glass', [0, 0.1, w / 2], [0, 0.1, -w / 2], [0, h, -w / 2], [0, h, w / 2], '#ffffff');
     this.leaves = [];
     for (const d of spec.doors) {
@@ -557,33 +680,6 @@ export class Bus3D {
     }
   }
 
-  async _loadCustom(type, key) {
-    try {
-      this.customList ??= fetch('./public/models/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
-      const file = `bus-${type}.glb`;
-      if (!(await this.customList).includes(file)) return;
-      if (!this.custom.has(type)) {
-        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-        const { scene } = await new GLTFLoader().loadAsync(`./public/models/${file}`);
-        // glTF models look towards +z. Fit them to the real length of the bus.
-        const box = new THREE.Box3().setFromObject(scene);
-        const holder = new THREE.Group();
-        scene.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
-        holder.add(scene);
-        holder.rotation.y = Math.PI;
-        holder.scale.z = busSpec(type).len / (box.max.z - box.min.z);
-        holder.position.z = busSpec(type).len / 2 - FRONT_M;
-        holder.traverse((o) => { o.castShadow = true; });
-        this.custom.set(type, holder);
-      }
-      if (this.key !== key) return;
-      this.customModel = this.custom.get(type);
-      this.root.add(this.customModel);
-    } catch (err) {
-      console.warn('Eigenes Bus-Modell konnte nicht geladen werden:', err);
-    }
-  }
-
   _seatPeople(aboard) {
     const key = aboard.map((p) => p.id).join(',');
     if (key === this.passengerKey) return;
@@ -594,7 +690,7 @@ export class Bus3D {
       const seat = this.spec.seats[i];
       if (!seat) return;
       const m = new THREE.Mesh(seatedGeometry(p), passengerMat);
-      m.position.set(seat.x + (seat.x > 0 ? 0.2 : -0.2), 0.95, zOf(seat.d) + 0.04);
+      m.position.set(seat.x + (seat.x > 0 ? 0.08 : -0.08), 0.95 + seatLift(this.spec, seat.d), zOf(seat.d) + 0.04);
       (this.rear && seat.d > this.spec.joint[1] ? this.passengersRear : this.passengers).add(m);
     });
   }
@@ -684,14 +780,6 @@ export class Bus3D {
       }
       m.strip.color.set(night ? '#fff2cc' : '#ffffff');
       m.glass.opacity = night ? 0.14 : 0.24;
-    }
-
-    if (this.customModel) {
-      const own = !cockpit;
-      this.customModel.visible = own;
-      this.tilt.visible = !own;
-      if (this.rear) this.rear.visible = !own;
-      for (const { steer: g } of this.wheels) g.visible = !own;
     }
   }
 }

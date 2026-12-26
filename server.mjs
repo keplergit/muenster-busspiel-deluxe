@@ -14,7 +14,9 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
-  '.glb': 'model/gltf-binary'
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg'
 };
 
 /** URL prefix -> folder. Only these folders are visible in the network, not the whole project. */
@@ -41,30 +43,28 @@ function resolveFile(url) {
 }
 
 const server = http.createServer((req, res) => {
-  // Which home-made Blender models exist? (written as a file by build.mjs)
-  if (req.url === '/public/models/index.json') {
-    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-cache' });
-    res.end(JSON.stringify(listModels(path.join(root, 'public'))));
-    return;
-  }
   const file = resolveFile(req.url || '/');
   if (!file) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not found');
     return;
   }
-  const vendor = file.includes('node_modules');
-  res.writeHead(200, {
+  // Pictures and voices are asked for again on every visit, but only sent if they have changed.
+  const { size, mtimeMs } = fs.statSync(file);
+  const etag = `"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`;
+  const headers = {
     'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
-    'Cache-Control': vendor ? 'public, max-age=604800' : 'no-cache'
-  });
-  fs.createReadStream(file).pipe(res);
+    'Cache-Control': file.includes('node_modules') ? 'public, max-age=604800' : 'no-cache',
+    ETag: etag
+  };
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': size });
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 });
-
-function listModels(publicDir) {
-  const dir = path.join(publicDir, 'models');
-  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.glb')) : [];
-}
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log('\n🚌 Münster Kinderhaus Busspiel läuft!');

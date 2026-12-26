@@ -8,6 +8,18 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0b3a66" />
   <title>Münster Kinderhaus Busspiel</title>
+  <script>
+    // Somebody may press the big green button before the game is ready: remember it, it counts.
+    // Stands before everything else, so it already listens when the button appears.
+    ['pointerdown', 'click'].forEach(function (type) {
+      document.addEventListener(type, function (e) {
+        var go = e.target.closest && e.target.closest('#btnGo');
+        if (!go || document.body.classList.contains('ready')) return;
+        window.earlyGo = true;
+        go.classList.add('waiting');
+      }, true);
+    });
+  </script>
   <link rel="manifest" href="./public/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./public/icon.svg" />
   <link rel="apple-touch-icon" href="./public/icon-180.png" />
@@ -15,8 +27,7 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three/build/three.module.min.js",
-        "three/addons/": "./vendor/three/examples/jsm/"
+        "three": "./vendor/three/build/three.module.min.js"
       }
     }
   </script>
@@ -27,6 +38,11 @@
     <section class="screen depot active" id="depot">
       <div class="depot-stage">
         <canvas id="depotCanvas"></canvas>
+        <!-- Two pictures: like in a picture book or like in real life -->
+        <div class="style-switch" id="styleSwitch" role="group" aria-label="Aussehen">
+          <button data-style="storybook" aria-label="Bilderbuch"><i data-icon="storybook"></i></button>
+          <button data-style="realistic" aria-label="Echt"><i data-icon="realistic"></i></button>
+        </div>
         <div class="depot-toys">
           <button class="round-btn" id="btnWash" aria-label="Waschstraße"><i data-icon="wash"></i></button>
           <button class="round-btn" id="btnCharge" aria-label="Bus aufladen"><i data-icon="charge"></i></button>
@@ -56,7 +72,7 @@
             <button data-view="2d" aria-label="2D-Fahrt"><i data-icon="picture"></i><span>2D</span></button>
             <button data-view="3d" aria-label="3D-Fahrt"><i data-icon="cube"></i><span>3D</span></button>
           </div>
-          <button class="go-btn" id="btnGo" aria-label="Losfahren"><i data-icon="play"></i></button>
+          <button class="go-btn" id="btnGo" aria-label="Losfahren"><i data-icon="play"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 8c0-2 2-3 4-2l22 15c2 1.5 2 4 0 5.5L18 42c-2 1-4 0-4-2z" fill="#fff"/></svg></i></button>
         </div>
       </div>
 
@@ -95,6 +111,7 @@
       <div class="hud-info">
         <span class="chip"><i data-icon="people"></i><b id="paxNum">0</b></span>
         <span class="chip" id="batteryChip"><i data-icon="charge"></i><b id="batteryNum">92</b></span>
+        <button class="round-btn small" id="btnStyle" aria-label="Aussehen wechseln: Bilderbuch oder echt"><i></i></button>
       </div>
       <canvas id="minimap" class="minimap hidden" width="300" height="300"></canvas>
       <button class="round-btn look-right hidden" id="btnLook" aria-label="Nach rechts zur Tür gucken"><i data-icon="eye"></i></button>
@@ -138,6 +155,8 @@
     </section>
 
     <div class="iris" id="iris"></div>
+    <div class="wait hidden" id="wait" role="status" aria-label="Die 3D-Welt wird aufgebaut"><canvas id="waitCanvas"></canvas><div class="wait-dots"><b></b><b></b><b></b></div></div>
+    <canvas class="style-fade hidden" id="styleFade"></canvas>
     <canvas id="fx"></canvas>
 
     <!-- ================= GIFT ================= -->
@@ -154,7 +173,8 @@
           <button class="setting" data-set="assist"><i data-icon="magnet"></i><div><strong>Haltehilfe</strong><small>Der Bus hält von selbst genau an jeder Haltestelle.</small></div><u></u></button>
           <button class="setting" data-set="slow"><i data-icon="tempo"></i><div><strong>Langsam fahren</strong><small>Höchstens 30 statt 50 km/h.</small></div><u></u></button>
           <button class="setting" data-set="voice"><i data-icon="voice"></i><div><strong>Stimme</strong><small>Ansagen und Hinweise vorlesen.</small></div><u></u></button>
-          <button class="setting" data-set="sound"><i data-icon="speaker"></i><div><strong>Geräusche</strong><small>Motor, Hupe und Musik.</small></div><u></u></button>
+          <button class="setting" data-set="sound"><i data-icon="speaker"></i><div><strong>Geräusche</strong><small>Motor, Hupe und Regen.</small></div><u></u></button>
+          <button class="setting" data-set="storybook"><i data-icon="storybook"></i><div><strong>Bilderbuch-Stil</strong><small>Gemalte Welt. Ausgeschaltet sieht alles echter aus.</small></div><u></u></button>
           <button class="setting" data-set="real"><i data-icon="curves"></i><div><strong>Echte Strecke</strong><small>Mit Kurven und Stadtplan. Die Fahrt beginnt neu.</small></div><u></u></button>
           <button class="setting" data-set="fullscreen"><i data-icon="screen"></i><div><strong>Vollbild</strong><small>Weniger versehentliches Verlassen.</small></div><u></u></button>
         </div>

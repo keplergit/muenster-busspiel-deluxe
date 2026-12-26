@@ -379,3 +379,168 @@ export const horizonCanvas = () => paint(4096, 256, (g, w, h) => {
     g.fillRect(0, h * y, w, h);
   }
 });
+
+// ================================================================ surfaces of the picture book: pen and watercolour
+
+const INK = 'rgba(66,46,38,.78)';
+/** A line that is not quite straight. */
+function pen(g, x0, y0, x1, y1, rnd, width = 3, colour = INK) {
+  g.strokeStyle = colour;
+  g.lineWidth = width;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(x0, y0);
+  const n = 6;
+  for (let i = 1; i < n; i++) g.lineTo(x0 + ((x1 - x0) * i) / n + (rnd() - 0.5) * 2.4, y0 + ((y1 - y0) * i) / n + (rnd() - 0.5) * 2.4);
+  g.lineTo(x1, y1);
+  g.stroke();
+}
+/** Soft spots of colour that run over all four edges. */
+function wash(g, w, h, seed, n, radius, colours) {
+  const rnd = makeRng(seed);
+  for (let i = 0; i < n; i++) {
+    const [x, y] = [rnd() * w, rnd() * h];
+    const r = radius * (0.5 + rnd());
+    const c = colours[i % colours.length];
+    for (const dx of [-w, 0, w]) {
+      for (const dy of [-h, 0, h]) {
+        if (x + dx < -r || x + dx > w + r || y + dy < -r || y + dy > h + r) continue;
+        const f = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        f.addColorStop(0, `rgba(${c})`);
+        f.addColorStop(0.8, `rgba(${c})`);
+        f.addColorStop(1, `rgba(${c.replace(/[\d.]+$/, '0')})`);
+        g.fillStyle = f;
+        g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      }
+    }
+  }
+}
+
+/** 2 x 2 m of wall: big calm bricks, only some of them outlined. */
+const bookBrick = () => paint(512, 512, (g, w, h) => {
+  g.fillStyle = '#f4ead9';
+  g.fillRect(0, 0, w, h);
+  const rnd = makeRng(14);
+  const [rows, cols] = [12, 5];
+  const [bh, bw] = [h / rows, w / cols];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const v = 206 + rnd() * 40;
+      const x = c * bw + (r % 2 ? bw / 2 : 0);
+      const line = rnd() > 0.62;
+      for (const q of x + bw > w ? [x, x - w] : [x]) {
+        fillRR(g, q + 3, r * bh + 3, bw - 6, bh - 6, 6, `rgb(${v},${v - 5},${v - 12})`);
+        if (!line) continue;
+        g.strokeStyle = 'rgba(96,52,38,.42)';
+        g.lineWidth = 2.4;
+        g.stroke();
+      }
+    }
+  }
+  wash(g, w, h, 3, 9, 90, ['255,240,210,.16', '120,60,60,.08']);
+});
+
+/** 2 x 2 m of roof: round scales with a pen line. */
+const bookRoof = () => paint(512, 512, (g, w, h) => {
+  const [rows, cols] = [8, 7];
+  const [rh, cw] = [h / rows, w / cols];
+  g.fillStyle = '#cfc4b8';
+  g.fillRect(0, 0, w, h);
+  // From the ridge down, so that every row lies on the next one
+  for (let r = rows; r >= -1; r--) {
+    for (let c = -1; c <= cols; c++) {
+      const v = 206 + ((((c + cols) % cols) * 37 + ((r + rows) % rows) * 53) % 46);
+      const x = c * cw + (r % 2 ? cw / 2 : 0);
+      const y = r * rh;
+      g.beginPath();
+      g.moveTo(x, y - 4);
+      g.lineTo(x, y + rh * 0.62);
+      g.quadraticCurveTo(x + cw / 2, y + rh * 1.5, x + cw, y + rh * 0.62);
+      g.lineTo(x + cw, y - 4);
+      g.closePath();
+      g.fillStyle = `rgb(${v},${v - 7},${v - 14})`;
+      g.fill();
+      g.strokeStyle = 'rgba(84,42,34,.62)';
+      g.lineWidth = 3.2;
+      g.stroke();
+    }
+  }
+});
+
+/** 2 x 2 m of paving stones, each with its own shade and a shaky outline. */
+const bookPaving = () => paint(512, 512, (g, w, h) => {
+  g.fillStyle = '#b8a894';
+  g.fillRect(0, 0, w, h);
+  const rnd = makeRng(22);
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const v = 226 + rnd() * 28;
+      const j = () => (rnd() - 0.5) * 5;
+      fillRR(g, (c * w) / 4 + 5 + j(), (r * h) / 4 + 5 + j(), w / 4 - 10, h / 4 - 10, 13, `rgb(${v},${v - 5},${v - 14})`);
+      g.strokeStyle = 'rgba(104,80,62,.5)';
+      g.lineWidth = 3;
+      g.stroke();
+    }
+  }
+  wash(g, w, h, 6, 8, 80, ['255,255,240,.18', '140,110,90,.09']);
+});
+
+/** 4 x 4 m of road: calm grey with watercolour edges. */
+const bookAsphalt = () => paint(512, 512, (g, w, h) => {
+  g.fillStyle = '#dedad6';
+  g.fillRect(0, 0, w, h);
+  wash(g, w, h, 8, 26, 90, ['255,250,240,.22', '120,112,130,.12', '170,160,150,.14']);
+  speckle(g, w, h, 500, 3, 4, ['rgba(80,70,80,.12)', 'rgba(255,255,255,.18)']);
+});
+
+/** 14 x 14 m of meadow: dabs of green, tufts drawn with the pen, flowers. */
+const bookGrass = () => paint(1024, 1024, (g, w, h) => {
+  g.fillStyle = '#9cc868';
+  g.fillRect(0, 0, w, h);
+  wash(g, w, h, 31, 60, 130, ['190,220,120,.3', '116,176,84,.26', '222,226,140,.18', '96,160,88,.16']);
+  const rnd = makeRng(35);
+  for (let i = 0; i < 260; i++) {
+    const [x, y] = [12 + rnd() * (w - 24), 24 + rnd() * (h - 30)];
+    for (const d of [-7, 0, 7]) pen(g, x, y, x + d, y - 11 - rnd() * 7, rnd, 2, i % 2 ? 'rgba(62,112,52,.62)' : 'rgba(112,160,66,.8)');
+  }
+  for (let i = 0; i < 70; i++) {
+    const [x, y] = [14 + rnd() * (w - 28), 14 + rnd() * (h - 28)];
+    const c = ['#ffffff', '#ff8fa3', '#ffd34d', '#b99ae8'][i % 4];
+    for (let a = 0; a < 5; a++) circle(g, x + Math.cos(a * 1.257) * 4.4, y + Math.sin(a * 1.257) * 4.4, 3.4, c);
+    circle(g, x, y, 2.6, i % 4 === 2 ? '#e58a2a' : '#ffcf45');
+  }
+});
+
+/** The window atlas once more with pen lines: the frames look drawn. */
+function bookWindows() {
+  const [day, glow] = windowCanvases();
+  const g = day.getContext('2d');
+  const rnd = makeRng(2);
+  for (let i = 0; i < 8; i++) {
+    const [x, y] = [(i % 4) * 256, Math.floor(i / 4) * 256];
+    for (const [a, b, c, d] of [[5, 5, 251, 5], [251, 5, 251, 251], [251, 251, 5, 251], [5, 251, 5, 5]]) pen(g, x + a, y + b, x + c, y + d, rnd, 8);
+    if (i < 2) for (const [a, b, c, d] of [[22, 22, 234, 22], [234, 22, 234, 234], [234, 234, 22, 234], [22, 234, 22, 22]]) pen(g, x + a, y + b, x + c, y + d, rnd, 3.4);
+  }
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = '#fff3dc';
+  g.fillRect(0, 0, day.width, day.height);
+  g.globalCompositeOperation = 'source-over';
+  return [day, glow];
+}
+
+/**
+ * All canvases of one look. `picture` = painting from public/assets that replaces the canvas as soon as it is there;
+ * `repeat` = how many of our tiles one tile of the painting covers (brick 1.7 m, roof scales 6 m, meadow 4.67 m).
+ */
+export const SURFACES = {
+  storybook: {
+    brick: { canvas: bookBrick }, roof: { canvas: bookRoof }, paving: { canvas: bookPaving }, road: { canvas: bookAsphalt },
+    grass: { canvas: bookGrass, repeat: 50 }, win: { canvas: bookWindows }
+  },
+  realistic: {
+    brick: { canvas: brickCanvas, picture: 'tex-brick-n', pictureRepeat: 1.18 },
+    roof: { canvas: roofCanvas, picture: 'tex-roof-n', pictureRepeat: 0.33 },
+    paving: { canvas: pavingCanvas }, road: { canvas: asphaltCanvas },
+    grass: { canvas: grassCanvas, repeat: 50, picture: 'tex-grass', pictureRepeat: 150 }, win: { canvas: windowCanvases }
+  }
+};

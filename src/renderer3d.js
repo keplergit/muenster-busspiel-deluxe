@@ -11,7 +11,8 @@ import { Sky3D } from './sky3d.js';
 import { World3D } from './world3d.js';
 import { Bus3D } from './bus3d.js';
 import { Cyclist3D, makeDuck, Person3D, setCabinLight } from './people3d.js';
-import { Vehicle3D } from './traffic3d.js';
+import { setTrafficStyle, Vehicle3D } from './traffic3d.js';
+import { otherStyle } from './visualStyle.js';
 import { signUv } from './textures3d.js';
 import { boxPoints, frameShot } from './framing.js';
 import { clamp, damp, lerp } from './rng.js';
@@ -98,7 +99,7 @@ export class Renderer3D {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(50, 1.6, 0.5, 900);
     this.sky = new Sky3D(this.scene, this.gl);
-    this.world = new World3D(this.scene);
+    this.world = new World3D(this.scene, this.gl);
     this.bus = new Bus3D(this.world.glow);
     this.bus.parent = this.scene;
 
@@ -165,6 +166,12 @@ export class Renderer3D {
     root.rotation.y = p.yaw + heading;
   }
 
+  /** The WebGL canvas keeps its picture only until the next task, so it is drawn once more before it is copied. */
+  stillImage() {
+    this.gl.render(this.scene, this.camera);
+    return this.gl.domElement;
+  }
+
   render(dt) {
     const trip = currentTrip();
     const { night, rain } = state;
@@ -173,10 +180,17 @@ export class Renderer3D {
     this.world.setTrack(trip.track);
     this.world.update(here.x, here.z, 3.5);
 
-    const mood = `${night}_${rain}`;
+    const style = state.visualStyle;
+    const newStyle = style !== this.style;
+    if (newStyle) {
+      this.style = style;
+      this.world.setStyle(style);
+      setTrafficStyle(style);
+    }
+    const mood = `${style}_${night}_${rain}`;
     if (mood !== this.mood) {
       this.mood = mood;
-      this.sky.setMood(night, rain);
+      this.sky.setMood(night, rain, style);
       this.world.setMood(night, rain);
       setCabinLight(night);
     }
@@ -207,6 +221,7 @@ export class Renderer3D {
     this.headlight.target.updateMatrixWorld();
 
     this._camera(dt, b, cockpit);
+    this.world.tick(dt);
     this.sky.update(dt, b.position, this.camera);
     this.rain.group.visible = rain;
     if (rain) {
@@ -229,12 +244,18 @@ export class Renderer3D {
       v.update({ odo: 0 }, 0, true);
       this.scene.add(v.root);
     }
+    const fades = this.world.fadeSamples();
+    this.scene.add(fades);
     this.scene.traverse((o) => {
       for (const m of [o.material].flat()) for (const map of [m?.map, m?.emissiveMap]) if (map?.image) this.gl.initTexture(map);
     });
     this.gl.compile(this.scene, this.camera);
     this.gl.render(this.scene, this.camera);
     for (const v of extras) v.dispose();
+    fades.removeFromParent();
+    // The other look is painted in a quiet moment, so that switching later does not jerk
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
+    setTimeout(() => idle(() => this.world.prepare(otherStyle(state.visualStyle))), 4000);
   }
 
   // ---------------------------------------------------------------- people
@@ -525,10 +546,11 @@ export class Renderer3D {
       }
     };
     const key = cockpit ? 'cockpit' : 'outside';
-    const jump = !this.view || this.view.key !== key || this.view.cam !== state.cam3d;
+    const first = !this.view;
+    const jump = first || this.view.key !== key || this.view.cam !== state.cam3d;
 
     if (cockpit) {
-      this.world.cutAway(null);
+      this.world.cutAway(null, true);
       const service = state.service || state.doorActors.length;
       const yaw = state.lookRight ? -1.2 : service ? -0.95 : -0.07 + clamp(-this.bus.curve * 0.5, -0.26, 0.05);
       const pitch = state.lookRight ? -0.12 : service ? -0.24 : -0.16;
@@ -564,7 +586,11 @@ export class Renderer3D {
     cam.position.copy(world(v.p));
     cam.up.set(0, 1, 0);
     cam.lookAt(world(v.t));
-    this.world.cutAway(state.cam3d === 'side' ? (state.reversed ? 'L' : 'R') : null);
+    // The houses in front of the bus dissolve, so a child sees where they go; coming back they simply stand there.
+    const aside = state.cam3d === 'side' ? (state.reversed ? 'L' : 'R') : null;
+    this.world.cutAway(aside, first || !aside);
+    // Nobody rides through the camera
+    this.bikes.forEach((b) => { b.root.visible = b.root.position.distanceTo(cam.position) > 4.2; });
   }
 
   // ---------------------------------------------------------------- keep it smooth on old tablets

@@ -8,6 +8,8 @@ export const state = {
   cam3d: 'chase', // 'chase' | 'side' | 'cockpit'
   lookRight: false,
 
+  visualStyle: 'storybook', // 'storybook' | 'realistic', see visualStyle.js
+
   // Choices made in the depot
   trackMode: 'straight', // 'straight' | 'real'
   busType: 'ebus',
@@ -50,6 +52,7 @@ export const state = {
   service: null,
   waiting: new Map(), // stop index -> people still waiting
   announcedIdx: 0,
+  announcedAt: 0,
   stopRequested: false,
 
   // Pedestrian light ahead
@@ -77,5 +80,7 @@ export const state = {
 export const getRoute = () => ROUTES[state.routeIdx] || ROUTES[0];
 export const getBus = () => BUS_TYPES[state.busType] || BUS_TYPES.ebus;
 export const currentTrip = () => getTrip(getRoute(), state.trackMode, state.reversed);
+/** The name on the display and in the announcement: where this very trip ends. */
+export const destination = () => currentTrip().stops.at(-1).name;
 export const nextStop = () => currentTrip().stops[state.nextIdx];
 export const breakActive = () => state.turnaround.phase !== 'none';

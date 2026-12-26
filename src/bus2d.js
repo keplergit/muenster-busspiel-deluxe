@@ -5,6 +5,7 @@ import { liveryById, paintBusLabel, paintBusSide } from './liveries.js';
 import { drawHead } from './people2d.js';
 import { DRIVER } from './people.js';
 import { drawBusWheel } from './wheels.js';
+import { LOOK_2D } from './visualStyle.js';
 import { circle, fillRR, FONT, glow, makeCanvas, rr, shade, vGrad } from './draw2d.js';
 
 const TOP = -BODY.roof * 100;
@@ -33,7 +34,7 @@ const shells = new Map();
 /** The painted shell with window and door openings, pre-rendered because it only changes with the paint job. */
 function shell(o, spec, ppcm) {
   const len = spec.len * 100;
-  const key = [o.type, o.livery, o.line.num, o.dest, o.facing, ppcm.toFixed(3)].join('_');
+  const key = [o.type, o.livery, o.line.num, o.dest, o.facing, ppcm.toFixed(3), o.style].join('_');
   if (shells.has(key)) return shells.get(key);
   if (shells.size > 14) shells.clear();
 
@@ -44,6 +45,7 @@ function shell(o, spec, ppcm) {
   g.translate(len + pad, -TOP + pad);
   const livery = liveryById(o.livery);
   const electric = BUS_TYPES[o.type].isElectric;
+  const real = o.style === 'realistic';
 
   g.save();
   bodyPath(g, len);
@@ -59,12 +61,28 @@ function shell(o, spec, ppcm) {
   paintBusLabel(g, livery, spec, H, { facing: o.facing });
   g.restore();
 
+  if (real) {
+    // Glossy paint: sky in the shoulder, the dark street in the lower half, light on the edge
+    g.fillStyle = vGrad(g, WIN_B, SKIRT, 'rgba(255,255,255,.34)', 'rgba(255,255,255,.1)', 'rgba(8,16,30,.16)', 'rgba(255,255,255,.05)', 'rgba(8,14,26,.42)');
+    g.fillRect(-len, WIN_B, len, SKIRT - WIN_B);
+    g.fillStyle = 'rgba(255,255,255,.5)';
+    g.fillRect(-len, WIN_B + 17, len, 2.2);
+    const round = g.createLinearGradient(-70, 0, 0, 0); // the front curves away from the light
+    round.addColorStop(0, 'rgba(0,10,30,0)');
+    round.addColorStop(1, 'rgba(0,10,30,.38)');
+    g.fillStyle = round;
+    g.fillRect(-70, TOP, 70, H);
+  }
   g.fillStyle = livery.roof;
   g.fillRect(-len, TOP, len, 17);
+  if (real) {
+    g.fillStyle = vGrad(g, TOP, TOP + 17, 'rgba(255,255,255,.55)', 'rgba(20,40,70,.3)');
+    g.fillRect(-len, TOP, len, 17);
+  }
   g.fillStyle = '#101820';
   g.fillRect(-len + 12, WIN_T - 14, len - 12, WIN_B - WIN_T + 26);
   // Panel joints
-  g.strokeStyle = 'rgba(0,15,35,.16)';
+  g.strokeStyle = real ? 'rgba(0,10,25,.34)' : 'rgba(0,15,35,.16)';
   g.lineWidth = 1.4;
   for (let x = -len + 150; x < -80; x += 150) {
     g.beginPath();
@@ -110,8 +128,15 @@ function shell(o, spec, ppcm) {
     g.save();
     rr(g, x, WIN_T, w, WIN_B - WIN_T, 9);
     g.clip();
-    g.fillStyle = vGrad(g, WIN_T, WIN_B, 'rgba(150,205,235,.34)', 'rgba(190,225,245,.16)');
+    g.fillStyle = real ? vGrad(g, WIN_T, WIN_B, 'rgba(120,170,205,.5)', 'rgba(70,95,115,.34)') : vGrad(g, WIN_T, WIN_B, 'rgba(150,205,235,.34)', 'rgba(190,225,245,.16)');
     g.fillRect(x, WIN_T, w, 200);
+    if (real) {
+      // The trees across the street are mirrored in the glass
+      g.fillStyle = 'rgba(18,34,30,.26)';
+      g.beginPath();
+      for (let q = x - 20; q < x + w + 30; q += 34) g.arc(q, WIN_B + 6, 24 + ((q * 7) % 19 + 19) % 19, 0, 7);
+      g.fill();
+    }
     g.fillStyle = 'rgba(255,255,255,.2)';
     g.beginPath();
     g.moveTo(x + w * 0.5, WIN_T);
@@ -157,6 +182,24 @@ function shell(o, spec, ppcm) {
   g.fillText(o.dest, -80 + numW, 1, 168 - numW);
   g.restore();
 
+  if (o.style === 'storybook') {
+    // Pen lines round body, windows and doors
+    g.strokeStyle = LOOK_2D.storybook.ink;
+    g.lineJoin = 'round';
+    g.lineWidth = 4.6;
+    bodyPath(g, len);
+    g.stroke();
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(-len + 6, WIN_B + 13);
+    g.lineTo(-4, WIN_B + 13);
+    g.stroke();
+    for (const [a, b] of spec.panesRight) {
+      rr(g, -b * 100, WIN_T, (b - a) * 100, WIN_B - WIN_T, 9);
+      g.stroke();
+    }
+  }
+
   const out = { canvas: c, pad };
   shells.set(key, out);
   return out;
@@ -173,6 +216,10 @@ export function drawBus(ctx, o) {
   const blink = o.blink || {};
 
   // Shadow on the road
+  if (o.style === 'realistic') {
+    ctx.fillStyle = 'rgba(8,12,20,.4)';
+    ctx.fillRect(-len + 30, -14, len - 60, 17);
+  }
   ctx.fillStyle = 'rgba(15,25,40,.33)';
   ctx.beginPath();
   ctx.ellipse(-len / 2, 2, len * 0.51, 17, 0, 0, 7);
@@ -293,6 +340,7 @@ export function drawBus(ctx, o) {
   // Lamps, mirror, indicators
   const braking = o.braking;
   fillRR(ctx, -len - 1, -150, 9, 52, 4, braking ? '#ff3b2a' : '#a31d14');
+  if (o.style === 'realistic') fillRR(ctx, -34, -104, 34, 26, 8, '#1a222b');
   fillRR(ctx, -26, -98, 26, 15, 6, o.light ? '#fffbe0' : '#dfe9f0');
   for (const [on, x, y] of [[blink.right, -9, -78], [blink.right, -len + 4, -165], [blink.right, -322, -114]]) {
     fillRR(ctx, x - 7, y - 6, 14, 12, 4, on ? '#ffa31a' : '#b56a12');
@@ -374,7 +422,7 @@ export function drawHeadlights(ctx, strong) {
 }
 
 /** Bus portrait for buttons and gifts. */
-export function drawBusPicture(canvas, { type, livery, line, tyre, rim }) {
+export function drawBusPicture(canvas, { type, livery, line, tyre, rim, dest, style }) {
   const r = canvas.getBoundingClientRect();
   const w = canvas.offsetWidth || r.width;
   const h = canvas.offsetHeight || r.height;
@@ -388,5 +436,5 @@ export function drawBusPicture(canvas, { type, livery, line, tyre, rim }) {
   g.translate(canvas.width / 2, canvas.height * 0.5 + 172 * k);
   g.scale(k, k);
   g.translate(len / 2, 0);
-  drawBus(g, { type, livery, line, tyre, rim, facing: 1 });
+  drawBus(g, { type, livery, line, tyre, rim, dest, style, facing: 1 });
 }

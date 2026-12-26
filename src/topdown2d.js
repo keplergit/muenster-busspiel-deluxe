@@ -7,16 +7,22 @@ import { busSpec, FRONT_M } from './busSpec.js';
 import { liveryById } from './liveries.js';
 import { personById, WALKER_GROUPS } from './people.js';
 import { circle, fillRR, FONT, glow, makeCanvas, poly, shade } from './draw2d.js';
+import { image, pattern } from './assets.js';
+import { getSprite, spriteWidth } from './scenery2d.js';
+import { LOOK_2D } from './visualStyle.js';
 import { clamp, damp, hash32, lerp, makeRng } from './rng.js';
 
 const LANDMARK_LABEL = {
   church: 'Kirche', hbf: 'Hauptbahnhof', idenbrock: 'Einkaufen', school: 'Schule', charger: 'Bus-Depot', bakery: 'Bäcker', station: 'Bahnhof', park: 'Spielplatz'
 };
+const PAINTED = { church: 'church', hbf: 'hbf', idenbrock: 'idenbrock', school: 'school', bakery: 'bakery', park: 'park' };
 const treeCache = new Map();
+let style = 'storybook';
+const real = () => style === 'realistic';
 
 /** One round tree crown from above, painted once. */
 function treeSprite(kind, scale) {
-  const key = `${kind}_${scale.toFixed(1)}`;
+  const key = `${style}_${kind}_${scale.toFixed(1)}`;
   if (!treeCache.has(key)) {
     const c = makeCanvas(7 * scale, 7 * scale);
     const g = c.getContext('2d');
@@ -24,7 +30,21 @@ function treeSprite(kind, scale) {
     g.translate(3.5, 3.5);
     const rnd = makeRng(kind * 97 + 5);
     const greens = [['#2f7a35', '#4c9e42', '#76bd55'], ['#3c7d2c', '#62a63c', '#96cc58'], ['#2a6f45', '#3f9058', '#69b477']][kind % 3];
-    glow(g, 0.45, 0.55, 3.1, '15,30,20', 0.62);
+    glow(g, 0.45, 0.55, 3.1, '15,30,20', real() ? 0.85 : 0.62);
+    if (real()) {
+      // Many small leaves, lit from the upper left
+      for (let i = 0; i < 260; i++) {
+        const a = rnd() * 6.3;
+        const d = Math.sqrt(rnd()) * 2.5 * (0.88 + 0.12 * Math.sin(a * 5 + kind));
+        const [x, y] = [Math.cos(a) * d, Math.sin(a) * d];
+        const light = (i / 260) * 1.3 - (x + y) * 0.22 + rnd() * 0.4;
+        circle(g, x, y, 0.2 + rnd() * 0.24, shade(greens[light > 1.1 ? 1 : 0], light > 1.1 ? -0.04 : light > 0.5 ? -0.12 : -0.38));
+      }
+      treeCache.set(key, c);
+      return c;
+    }
+    circle(g, 0, 0, 2.86, LOOK_2D.storybook.ink);
+    circle(g, 0, 0, 2.74, greens[0]);
     greens.forEach((col, layer) => {
       for (let i = 0; i < 15; i++) {
         const a = rnd() * 6.3;
@@ -37,14 +57,33 @@ function treeSprite(kind, scale) {
   return treeCache.get(key);
 }
 
-/** Trees and houses beside the road, calculated once per line. */
-function decorate(track) {
-  if (track.decor2d) return track.decor2d;
+/**
+ * Trees and houses beside the road, calculated once per line. Every place is compared with the whole road, which
+ * takes a while: so the work starts where the bus is and continues for a few milliseconds per picture.
+ */
+function decorate(track, from) {
+  const d = (track.decor2d ??= { trees: [], houses: [], work: null });
+  if (d.done) return d;
+  const first = !d.work;
+  d.work ??= place(track, d, from);
+  const until = performance.now() + (first ? 14 : 3);
+  while (performance.now() < until) {
+    if (d.work.next().done) {
+      d.done = true;
+      break;
+    }
+  }
+  return d;
+}
+
+function* place(track, { trees, houses }, from) {
   const clear = (x, z, min) => track.samples.every((s) => (s.x - x) ** 2 + (s.z - z) ** 2 > min * min);
   const nearStop = (d) => track.stops.some((st) => Math.abs(st.dist - d) < 15);
-  const trees = [];
-  const houses = [];
-  for (let d = 0; d < track.totalLength; d += 7) {
+  for (const st of track.stops) {
+    const p = sampleTrack(track, st.dist);
+    st.lm = { x: p.x + p.rx * 22, z: p.z + p.rz * 22, a: Math.atan2(p.tz, p.tx) };
+  }
+  const tree = (d) => {
     const p = sampleTrack(track, d);
     for (const side of [-1, 1]) {
       const h = hash32(track.routeId, d, side);
@@ -57,8 +96,8 @@ function decorate(track) {
       const z2 = p.z + p.rz * off2;
       if (h % 3 === 0 && clear(x2, z2, 28)) trees.push({ x: x2, z: z2, kind: (h >>> 3) % 3, r: 1 + (h % 40) / 100 });
     }
-  }
-  for (let d = 8; d < track.totalLength; d += 15) {
+  };
+  const house = (d) => {
     const p = sampleTrack(track, d);
     for (const side of [-1, 1]) {
       const x = p.x + p.rx * side * 21;
@@ -68,18 +107,27 @@ function decorate(track) {
       if (houses.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 170)) continue;
       houses.push({ x, z, a: Math.atan2(p.tz, p.tx), h, side });
     }
+  };
+  // Outwards from the bus in both directions
+  const nh = Math.floor((track.totalLength - 8) / 15) + 1;
+  const nt = Math.floor(track.totalLength / 7) + 1;
+  const h0 = Math.round((from - 8) / 15);
+  const t0 = Math.round(from / 7);
+  const wrap = (i, n) => ((i % n) + n) % n;
+  for (let k = 0; k <= Math.max(nh, nt) / 2 + 1; k++) {
+    for (const i of k ? [k, -k] : [0]) {
+      if (Math.abs(i) <= nh / 2 && !(i === -nh / 2)) house(8 + wrap(h0 + i, nh) * 15);
+      if (Math.abs(i) <= nt / 2 && !(i === -nt / 2)) tree(wrap(t0 + i, nt) * 7);
+    }
+    houses.sort((p, q) => p.z - q.z); // the painted fronts overlap towards the bottom of the screen
+    yield;
   }
-  for (const st of track.stops) {
-    const p = sampleTrack(track, st.dist);
-    st.lm = { x: p.x + p.rx * 22, z: p.z + p.rz * 22, a: Math.atan2(p.tz, p.tx) };
-  }
-  track.decor2d = { trees, houses };
-  return track.decor2d;
 }
 
 export class TopDown {
   constructor() {
     this.cam = null;
+    this.fronts = []; // lit windows of the painted houses, drawn on top of the night
   }
 
   snap() {
@@ -90,6 +138,8 @@ export class TopDown {
     const trip = currentTrip();
     const { track, reversed } = trip;
     const { night, rain } = state;
+    style = state.visualStyle;
+    const look = LOOK_2D[style];
     // Tablets look down from high above, small screens come closer so that the bus stays big enough.
     const viewH = H - inset * dpr;
     const free = viewH - top * dpr;
@@ -107,19 +157,28 @@ export class TopDown {
     const visible = (x, z, extra = 0) => Math.abs(x - cam.x) < reach + extra && Math.abs(z - cam.z) < reach + extra;
 
     ctx.save();
-    ctx.fillStyle = rain ? '#5f9a52' : '#72b657';
+    ctx.fillStyle = (rain ? look.lawnRain : look.lawn)[0];
     ctx.fillRect(0, 0, W, H);
     ctx.translate(W / 2, top * dpr + free / 2 + 4 * dpr);
     ctx.scale(scale, scale);
     ctx.translate(-cam.x, -cam.z);
 
     // Mown stripes give the lawn some life and make movement visible
-    ctx.fillStyle = 'rgba(255,255,255,.055)';
-    for (let k = Math.floor((cam.x - reach) / 8); k <= (cam.x + reach) / 8; k++) if (k % 2) ctx.fillRect(k * 8, cam.z - reach, 8, reach * 2);
+    const grass = real() && pattern(ctx, 'tex-grass-n', 11, scale);
+    if (grass) {
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = grass;
+      ctx.fillRect(cam.x - reach, cam.z - reach, reach * 2, reach * 2);
+      ctx.globalCompositeOperation = 'source-over';
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,.055)';
+      for (let k = Math.floor((cam.x - reach) / 8); k <= (cam.x + reach) / 8; k++) if (k % 2) ctx.fillRect(k * 8, cam.z - reach, 8, reach * 2);
+    }
+    if (!real()) this._flowers(ctx, cam, reach);
 
     this._road(ctx, track, cam, reach);
-    const { trees, houses } = decorate(track);
-    for (const h of houses) if (visible(h.x, h.z)) this._house(ctx, h);
+    const { trees, houses } = decorate(track, tripToS(track, state.tripM, reversed));
+    for (const h of houses) if (visible(h.x, h.z)) this._house(ctx, h, scale);
 
     // Zebra crossings
     getCrossings(track).forEach((s) => {
@@ -134,7 +193,7 @@ export class TopDown {
     for (const st of trip.stops) {
       if (st.isTerminus && track.closed) continue; // same place as the first stop
       const phys = track.stops[st.physIdx];
-      if (visible(phys.lm.x, phys.lm.z, 18)) this._landmark(ctx, phys);
+      if (visible(phys.lm.x, phys.lm.z, 18)) this._landmark(ctx, phys, scale);
     }
     for (const st of trip.stops) {
       const p = pose(st.at);
@@ -162,7 +221,11 @@ export class TopDown {
       ctx.drawImage(img, t.x - size / 2, t.z - size / 2, size, size);
     }
 
-    if (night) this._night(ctx, trip, pose, here, reach, cam);
+    if (night) {
+      this._night(ctx, trip, pose, here, reach, cam);
+      for (const f of this.fronts) f();
+    }
+    this.fronts.length = 0;
     for (const st of trip.stops) {
       const p = pose(st.at);
       if (visible(p.x, p.z, 10)) this._name(ctx, p, st);
@@ -205,20 +268,86 @@ export class TopDown {
       ctx.strokeStyle = color;
       ctx.stroke(path);
     };
-    line(ROAD.walk * 2 + 0.4, 'rgba(40,70,30,.25)');
-    line(ROAD.walk * 2, '#dbd8cf');
-    line(ROAD.bike * 2, '#c25243');
-    line(ROAD.curb * 2, '#efeee8');
-    line(ROAD.half * 2, state.rain ? '#4f5a65' : '#5d636a');
+    const look = LOOK_2D[style];
+    const asphalt = (state.rain ? look.roadRain : look.road)[0];
+    const ink = real() ? 0 : 0.2; // pen line along every edge
+    line(ROAD.walk * 2 + 0.4, real() ? 'rgba(20,35,15,.4)' : look.ink);
+    line(ROAD.walk * 2, look.walk);
+    // Joints of the slabs run across the path
+    ctx.setLineDash([0.07, 1.2]);
+    line(ROAD.walk * 2, look.walkJoint);
+    ctx.setLineDash([]);
+    if (ink) line(ROAD.bike * 2 + ink, look.ink);
+    line(ROAD.bike * 2, look.bike[0]);
+    if (ink) line(ROAD.curb * 2 + ink, look.ink);
+    line(ROAD.curb * 2, look.curb[0]);
+    line(ROAD.half * 2, asphalt);
+    if (real()) {
+      // Worn wheel tracks, lighter middle of each lane
+      line(ROAD.half * 2 - 0.5, 'rgba(0,0,0,.13)');
+      line(ROAD.half * 2 - 1.9, asphalt);
+      line(ROAD.half * 1.0, 'rgba(0,0,0,.13)');
+      line(ROAD.half * 1.0 - 1.4, asphalt);
+    }
     ctx.setLineDash([3, 3]);
-    line(0.22, '#f4f3ec');
+    line(0.22, look.line);
     ctx.setLineDash([]);
   }
 
-  _house(ctx, h) {
+  /** Dabs of colour and tufts on the painted lawn: the same place always looks the same. */
+  _flowers(ctx, cam, reach) {
+    const step = 9;
+    for (let i = Math.floor((cam.x - reach) / step); i <= (cam.x + reach) / step; i++) {
+      for (let j = Math.floor((cam.z - reach) / step); j <= (cam.z + reach) / step; j++) {
+        const h = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0;
+        const x = (i + ((h >>> 3) % 100) / 100) * step;
+        const z = (j + ((h >>> 11) % 100) / 100) * step;
+        if (h % 3 === 0) {
+          ctx.fillStyle = 'rgba(255,246,170,.16)';
+          ctx.beginPath();
+          ctx.ellipse(x, z, 3.4, 2.1, (h % 6) / 2, 0, 7);
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(74,122,52,.6)';
+        ctx.lineWidth = 0.1;
+        ctx.beginPath();
+        for (const d of [-0.28, 0, 0.28]) {
+          ctx.moveTo(x, z);
+          ctx.lineTo(x + d, z - 0.55);
+        }
+        ctx.stroke();
+        if (h % 4 === 1) circle(ctx, x + 0.5, z - 0.2, 0.17, ['#ff7f94', '#fff7e0', '#ffcf45', '#b38ae0'][(h >>> 5) % 4]);
+      }
+    }
+  }
+
+  /** A painted front, upright like in a children's town map. `z` = middle of its place. Returns false without a picture. */
+  _front(ctx, kind, x, z, scale, variant, k = 1) {
+    if (style !== 'storybook') return false;
+    const wide = spriteWidth(kind) * k;
+    const { canvas, base } = getSprite(kind, Math.round(scale * k * 2) / 2, { variant, style });
+    const w = canvas.width / scale;
+    const h = canvas.height / scale;
+    ctx.fillStyle = 'rgba(60,70,40,.2)';
+    ctx.beginPath();
+    ctx.ellipse(x + 0.6, z + 3.2, wide * 0.52, 2.2, 0, 0, 7);
+    ctx.fill();
+    const y = z + 3.6 - h + base / scale;
+    ctx.drawImage(canvas, x - w / 2, y, w, h);
+    if (state.night) this.fronts.push(() => ctx.drawImage(getSprite(kind, Math.round(scale * k * 2) / 2, { variant, style, lights: true }).canvas, x - w / 2, y, w, h));
+    return true;
+  }
+
+  _house(ctx, h, scale) {
+    if (this._front(ctx, h.h % 2 ? 'gable' : 'plaster', h.x, h.z, scale, (h.h >>> 4) % 3)) return;
     this._at(ctx, h.x, h.z, h.a, () => {
       const roof = ['#a83d26', '#5c3a32', '#47525e', '#b8663f'][h.h % 4];
-      fillRR(ctx, -6.4, -6.2, 12.8, 12.4, 1, '#8cc96c');
+      fillRR(ctx, -6.4, -6.2, 12.8, 12.4, 1, real() ? 'rgba(120,160,80,.35)' : '#8cc96c');
+      if (real()) {
+        ctx.strokeStyle = '#3f5f34'; // hedge round the garden
+        ctx.lineWidth = 0.5;
+        ctx.strokeRect(-6.4, -6.2, 12.8, 12.4);
+      }
       ctx.fillStyle = '#d9d3c4';
       ctx.fillRect(-0.7, h.side > 0 ? -7.4 : 4, 1.4, 3.6);
       ctx.fillStyle = 'rgba(15,30,20,.28)';
@@ -227,8 +356,16 @@ export class TopDown {
       ctx.fillRect(-4.8, -4, 9.6, 4);
       ctx.fillStyle = shade(roof, -0.12);
       ctx.fillRect(-4.8, 0, 9.6, 4);
-      ctx.fillStyle = 'rgba(0,0,0,.13)';
-      for (let y = -3.4; y < 4; y += 0.8) ctx.fillRect(-4.8, y, 9.6, 0.14);
+      const tiles = real() && pattern(ctx, 'tex-roof-n', 3.4, scale);
+      if (tiles) {
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = tiles;
+        ctx.fillRect(-4.8, -4, 9.6, 8);
+        ctx.globalCompositeOperation = 'source-over';
+      } else {
+        ctx.fillStyle = 'rgba(0,0,0,.13)';
+        for (let y = -3.4; y < 4; y += 0.8) ctx.fillRect(-4.8, y, 9.6, 0.14);
+      }
       ctx.fillStyle = shade(roof, -0.35);
       ctx.fillRect(-4.8, -0.14, 9.6, 0.28);
       ctx.fillStyle = '#7a3a28';
@@ -242,8 +379,16 @@ export class TopDown {
     });
   }
 
-  _landmark(ctx, st) {
+  _landmark(ctx, st, scale) {
     const { x, z, a } = st.lm;
+    const text = LANDMARK_LABEL[st.landmark];
+    const picture = PAINTED[st.landmark];
+    if (style === 'storybook' && picture && image(`wimmel-${picture}`)) {
+      this._front(ctx, st.landmark, x, z + 1.5, scale, 0, 0.95);
+      if (text) this._label(ctx, x, z + 6.4, text, '#fffaf0', '#17324d', 1.35);
+      return;
+    }
+    if (st.landmark === 'residential' && this._front(ctx, 'gable', x, z, scale, 0)) return;
     this._at(ctx, x, z, a, () => {
       const box = (px, pz, w, d, col) => {
         ctx.fillStyle = 'rgba(15,30,20,.28)';
@@ -252,6 +397,13 @@ export class TopDown {
         ctx.fillRect(px - w / 2, pz - d / 2, w, d / 2);
         ctx.fillStyle = shade(col, -0.1);
         ctx.fillRect(px - w / 2, pz, w, d / 2);
+        const tiles = real() && pattern(ctx, 'tex-roof-n', 3.4, scale);
+        if (tiles) {
+          ctx.globalCompositeOperation = 'multiply';
+          ctx.fillStyle = tiles;
+          ctx.fillRect(px - w / 2, pz - d / 2, w, d);
+          ctx.globalCompositeOperation = 'source-over';
+        }
       };
       if (st.landmark === 'church') {
         box(2, 0, 13, 7.5, '#4b5560');
@@ -300,7 +452,6 @@ export class TopDown {
         if (st.landmark === 'bakery') for (let i = 0; i < 8; i++) fillRR(ctx, -4.8 + i * 1.2, -5.6, 1.2, 1.5, 0.1, i % 2 ? '#ffffff' : '#e2452f');
       }
     });
-    const text = LANDMARK_LABEL[st.landmark];
     if (text) this._label(ctx, x, z, text, '#ffffff', '#17324d', 1.35);
   }
 
@@ -463,7 +614,7 @@ export class TopDown {
   }
 
   _night(ctx, trip, pose, here, reach, cam) {
-    ctx.fillStyle = 'rgba(8,14,46,.55)';
+    ctx.fillStyle = LOOK_2D[style].night;
     ctx.fillRect(cam.x - reach * 1.5, cam.z - reach * 1.5, reach * 3, reach * 3);
     ctx.globalCompositeOperation = 'lighter';
     const from = Math.floor((state.tripM - reach) / 28);

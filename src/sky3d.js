@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { cloudCanvas, glowCanvas, horizonCanvas, toTexture } from './textures3d.js';
 import { makeRng } from './rng.js';
+import { onReady } from './assets.js';
+import { LOOK_3D } from './visualStyle.js';
 
 const MOODS = {
   day: { top: '#2f86dd', mid: '#8ecdf5', low: '#dff1f8', fog: '#d3e8f0', hemi: 2.05, hemiSky: '#e6f2ff', hemiGround: '#b3bd97', sun: 2.5, sunColor: '#fff0d2', glow: 1, stars: 0, cloud: '#ffffff', cloudA: 0.95, env: 0.75, horizon: '#ffffff', expo: 1 },
@@ -29,16 +31,23 @@ export class Sky3D {
         fog: false,
         uniforms: {
           top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() },
-          sunDir: { value: this.sunDir }, glow: { value: 1 }, stars: { value: 0 }
+          sunDir: { value: this.sunDir }, glow: { value: 1 }, stars: { value: 0 },
+          pano: { value: null }, panoMix: { value: 0 }, panoTint: { value: new THREE.Color('#ffffff') }
         },
         vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `
-          varying vec3 d; uniform vec3 top, mid, low, sunDir; uniform float glow, stars;
+          varying vec3 d; uniform vec3 top, mid, low, sunDir, panoTint; uniform float glow, stars, panoMix; uniform sampler2D pano;
           float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
           void main(){
             vec3 n = normalize(d);
             vec3 c = mix(low, mid, smoothstep(0.0, 0.22, n.y));
             c = mix(c, top, smoothstep(0.16, 0.75, n.y));
+            if (panoMix > 0.0) {
+              // The painted sky: three times round, its meadow hidden behind the horizon, open towards the top
+              float v = clamp(n.y * 1.18 + 0.1, 0.0, 1.0);
+              vec3 p = texture2D(pano, vec2(atan(n.x, n.z) * 0.4774648, v)).rgb * panoTint;
+              c = mix(c, p, panoMix * (1.0 - smoothstep(0.55, 0.76, n.y)));
+            }
             float s = max(dot(n, sunDir), 0.0);
             c += vec3(1.0, 0.92, 0.7) * glow * (pow(s, 900.0) * 3.0 + pow(s, 60.0) * 0.28 + pow(s, 8.0) * 0.1);
             if (stars > 0.0) {
@@ -53,6 +62,7 @@ export class Sky3D {
           }`
       })
     );
+    this.pano = null;
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
     this.group.add(this.dome);
@@ -121,17 +131,42 @@ export class Sky3D {
     this.sunDir.set(0.6, 0.68, -0.42).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
   }
 
-  setMood(night, rain) {
-    const name = night ? (rain ? 'nightRain' : 'night') : rain ? 'rain' : 'day';
+  /** Loads the painted sky the first time it is needed. */
+  _panorama() {
+    if (this.pano || this.panoAsked) return;
+    this.panoAsked = true;
+    onReady('storybook-sky3d', (img) => {
+      const t = toTexture(img, { aniso: 1 });
+      t.wrapS = THREE.RepeatWrapping;
+      t.generateMipmaps = false; // otherwise a line would show where the angle jumps from 180 to -180 degrees
+      t.minFilter = THREE.LinearFilter;
+      this.renderer.initTexture(t);
+      this.pano = t;
+      this.dome.material.uniforms.pano.value = t;
+      const [night, rain, style] = this.last;
+      this.moodName = '';
+      this.setMood(night, rain, style);
+    });
+  }
+
+  setMood(night, rain, style) {
+    const time = night ? (rain ? 'nightRain' : 'night') : rain ? 'rain' : 'day';
+    this.last = [night, rain, style];
+    const look = LOOK_3D[style];
+    if (look.panorama && !night) this._panorama();
+    const painted = look.panorama && !night && Boolean(this.pano);
+    const name = `${style}_${time}_${painted}`;
     if (name === this.moodName) return false;
     this.moodName = name;
-    const m = MOODS[name];
+    const m = { ...MOODS[time], ...look.moods[time] };
     const u = this.dome.material.uniforms;
     u.top.value.set(m.top);
     u.mid.value.set(m.mid);
     u.low.value.set(m.low);
     u.glow.value = night ? 0 : m.glow;
     u.stars.value = m.stars;
+    u.panoMix.value = painted ? 1 : 0;
+    u.panoTint.value.set(rain ? '#a9b3b8' : '#ffffff');
     this.scene.fog.color.set(m.fog);
     this.scene.fog.near = rain ? 45 : 75;
     this.scene.fog.far = rain ? 185 : 225;
@@ -143,8 +178,9 @@ export class Sky3D {
     this.horizon.material.color.set(m.horizon);
     this.moon.visible = night && !rain;
     for (const c of this.clouds) {
+      c.visible = !(painted && !rain); // the painting has its own clouds
       c.material.color.set(m.cloud);
-      c.material.opacity = m.cloudA;
+      c.material.opacity = m.cloudA || 0.95;
     }
     this.renderer.toneMappingExposure = m.expo;
     this.scene.environment = this._environment(name, m);

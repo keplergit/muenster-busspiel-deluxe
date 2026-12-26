@@ -5,11 +5,11 @@
 import * as THREE from 'three';
 import { disposeGroup, Kit, rgb } from './geo3d.js';
 import { HOUSES, LANDMARKS } from './buildings3d.js';
-import {
-  asphaltCanvas, brickCanvas, glowCanvas, grassCanvas, pavingCanvas, roofCanvas, signCanvas, signUv, stopNameCanvas, toTexture, windowCanvases
-} from './textures3d.js';
+import { glowCanvas, signCanvas, signUv, stopNameCanvas, SURFACES, toTexture } from './textures3d.js';
+import { onReady } from './assets.js';
+import { LOOK_3D } from './visualStyle.js';
 import { getCrossings, ROAD, sampleTrack } from './track.js';
-import { hash32, makeRng } from './rng.js';
+import { clamp, hash32, makeRng } from './rng.js';
 
 const PIECE_M = 56;
 const VIEW_M = 232;
@@ -18,6 +18,60 @@ const CURB = 0.14;
 const SIDE = /[LR]$/; // left or right of the road: these parts vanish when the camera stands on their side
 
 const TREES = [['#2f7a35', '#7cc257'], ['#3f8a30', '#a3d35d'], ['#2c7449', '#79c07c'], ['#4a8a2c', '#c0d95a']];
+
+const FADE_S = 0.25;
+/** The material once more, but with a pattern of holes: `cut` 0 = solid, 1 = gone. Only used while something fades. */
+function fading(material, cut) {
+  const m = material.clone();
+  const { leaves } = material.userData;
+  m.onBeforeCompile = (shader) => {
+    if (leaves) addLeaves(shader, leaves);
+    shader.uniforms.cut = cut;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', `uniform float cut;
+        float bayer2(vec2 a){ a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+        float bayer8(vec2 a){ return ((bayer2(a * 0.25) * 0.25 + bayer2(a * 0.5)) * 0.25 + bayer2(a)); }
+        void main() {
+          if (bayer8(gl_FragCoord.xy) + 0.004 < cut) discard;`);
+  };
+  m.customProgramCacheKey = () => `cut${Boolean(leaves)}`;
+  return m;
+}
+
+/** Dapples the smooth tree crowns: every few centimetres a slightly lighter or darker leaf. */
+function addLeaves(shader, amount) {
+  shader.uniforms.leaves = amount;
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 leafAt;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nleafAt = position;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 leafAt; uniform vec2 leaves;
+      float leaf(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vColor.g > vColor.r * 1.15) { // green only, not the trunk
+        vec3 q = leafAt * leaves.y + sin(leafAt.yzx * leaves.y * 0.9);
+        diffuseColor.rgb *= 1.0 + leaves.x * (leaf(q) + leaf(q * 2.1 + 7.0) - 1.0);
+      }`);
+}
+function withLeaves(material, amount) {
+  material.userData.leaves = amount;
+  material.onBeforeCompile = (shader) => addLeaves(shader, amount);
+  return material;
+}
+
+/** Big soft patches of light and dark, so that a repeated lawn does not look like wallpaper. */
+function withPatches(material, amount) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.patches = amount;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 lawn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nlawn = (modelMatrix * vec4(position, 1.0)).xz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 lawn; uniform float patches;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float w = sin(lawn.x * 0.117 + 2.0 * sin(lawn.y * 0.071)) * sin(lawn.y * 0.133 + 1.7 * sin(lawn.x * 0.053));
+        w += 0.6 * sin(lawn.x * 0.41 + sin(lawn.y * 0.37) * 2.1) * sin(lawn.y * 0.47);
+        diffuseColor.rgb *= 1.0 + patches * 0.5 * w * vec3(1.15, 1.0, 0.8);`);
+  };
+  return material;
+}
 
 /** Round tree with a slightly bumpy crown. */
 export function tree(k, bucket, x, z, rnd, size = 1, seg = 10) {
@@ -32,33 +86,58 @@ export function tree(k, bucket, x, z, rnd, size = 1, seg = 10) {
   }
 }
 
+/** Is the whole road further away than `min` (up to 32 m)? Only looks at the samples in the neighbouring squares. */
+export function roadDistance(samples) {
+  const CELL = 32;
+  const grid = new Map();
+  const key = (i, j) => i * 100003 + j;
+  for (const q of samples) {
+    const k = key(Math.floor(q.x / CELL), Math.floor(q.z / CELL));
+    if (grid.has(k)) grid.get(k).push(q);
+    else grid.set(k, [q]);
+  }
+  return (x, z, min) => {
+    const [i, j] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    for (let a = i - 1; a <= i + 1; a++) {
+      for (let b = j - 1; b <= j + 1; b++) {
+        for (const q of grid.get(key(a, b)) || []) if ((q.x - x) ** 2 + (q.z - z) ** 2 <= min * min) return false;
+      }
+    }
+    return true;
+  };
+}
+
 export class World3D {
-  constructor(scene) {
+  constructor(scene, gl) {
     this.scene = scene;
-    const [winDay, winGlow] = windowCanvases();
+    this.gl = gl;
+    this.leaves = { value: new THREE.Vector2(0.2, 3) }; // strength, leaves per metre
     const signs = toTexture(signCanvas());
     this.glow = toTexture(glowCanvas(), { aniso: 1 });
-    const tiled = (canvas) => toTexture(canvas, { repeat: true });
     const lam = (o) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
     this.mats = {
-      brick: lam({ map: tiled(brickCanvas()) }),
-      roof: lam({ map: tiled(roofCanvas()) }),
+      brick: lam(),
+      roof: lam(),
       matte: lam(),
-      tree: lam(),
+      tree: withLeaves(lam(), this.leaves),
       far: lam(),
-      paving: lam({ map: tiled(pavingCanvas()) }),
-      road: new THREE.MeshStandardMaterial({ vertexColors: true, map: tiled(asphaltCanvas()), roughness: 0.96, envMapIntensity: 0.4 }),
+      paving: lam(),
+      road: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, envMapIntensity: 0.4 }),
       paint: lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-      win: new THREE.MeshStandardMaterial({ vertexColors: true, map: toTexture(winDay), emissiveMap: toTexture(winGlow), emissive: '#000000', roughness: 0.35 }),
+      win: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#000000', roughness: 0.35 }),
       sign: lam({ map: signs, emissiveMap: signs, emissive: '#000000', alphaTest: 0.5 }),
       glass: new THREE.MeshStandardMaterial({ color: '#b5dcec', transparent: true, opacity: 0.3, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide }),
       bulb: new THREE.MeshBasicMaterial({ color: '#f2f5f7' }),
       pool: new THREE.MeshBasicMaterial({ map: this.glow, vertexColors: true, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })
     };
     this.mats.cut = this.mats.matte;
-    const grass = tiled(grassCanvas());
-    grass.repeat.set(50, 50);
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: grass }));
+    this.patches = { value: 0.2 };
+    this.mats.grass = withPatches(new THREE.MeshLambertMaterial(), this.patches);
+    this.sets = {}; // style -> surface -> texture
+    this.fades = {}; // 'L' | 'R' -> { cut, t, from, to } while houses vanish or come back
+    this.fadeMats = { L: {}, R: {} };
+    this.hidden = null;
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), this.mats.grass);
     this.ground.position.y = -0.03;
     this.ground.receiveShadow = true;
     scene.add(this.ground);
@@ -73,6 +152,61 @@ export class World3D {
     this.pieces = [];
     this.track = null;
     this.job = null;
+  }
+
+  // ---------------------------------------------------------------- picture book or realistic
+
+  /** Paints the surfaces of one look and brings them to the graphics card. Paintings replace them once they are loaded. */
+  prepare(style) {
+    if (this.sets[style]) return this.sets[style];
+    const set = (this.sets[style] = {});
+    const upload = (key, texture) => {
+      this.gl.initTexture(texture); // before it is shown, so nothing flashes or jerks
+      set[key] = texture;
+      if (this.style === style) this._dress(key);
+    };
+    for (const [key, { canvas, repeat = 1, picture, pictureRepeat = 1 }] of Object.entries(SURFACES[style])) {
+      const painted = canvas();
+      if (key === 'win') {
+        upload('win', toTexture(painted[0]));
+        upload('winGlow', toTexture(painted[1]));
+        continue;
+      }
+      const t = toTexture(painted, { repeat: true });
+      t.repeat.setScalar(repeat);
+      upload(key, t);
+      if (!picture) continue;
+      onReady(picture, (img) => {
+        const p = toTexture(img, { repeat: true });
+        p.repeat.setScalar(pictureRepeat);
+        upload(key, p);
+        t.dispose();
+      });
+    }
+    return set;
+  }
+
+  _dress(key) {
+    const set = this.sets[this.style];
+    const change = (m) => {
+      if (!m) return;
+      const fresh = !m.map;
+      if (key === 'winGlow') m.emissiveMap = set.winGlow;
+      else m.map = set[key];
+      if (fresh || !m.version) m.needsUpdate = true;
+    };
+    const kind = key === 'winGlow' ? 'win' : key;
+    for (const m of [this.mats[kind], this.fadeMats.L[kind], this.fadeMats.R[kind]]) change(m);
+  }
+
+  setStyle(style) {
+    if (style === this.style) return;
+    this.style = style;
+    const set = this.prepare(style);
+    for (const key of Object.keys(set)) this._dress(key);
+    this.patches.value = LOOK_3D[style].macro;
+    this.leaves.value.set(...LOOK_3D[style].leaves);
+    this.setMood(this.night, this.rainy);
   }
 
   // ---------------------------------------------------------------- planning
@@ -97,9 +231,7 @@ export class World3D {
       return { s0, s1: s0 + len, x: mid.x, z: mid.z, items: [], group: null, signals: [] };
     });
     const pieceAt = (s) => pieces[Math.max(0, Math.min(n - 1, Math.floor((s - from) / len)))];
-    const clear = track.closed
-      ? (x, z, min) => track.samples.every((q) => (q.x - x) ** 2 + (q.z - z) ** 2 > min * min)
-      : (x, z, min) => Math.abs(x) > min;
+    const clear = track.closed ? roadDistance(track.samples) : (x, z, min) => Math.abs(x) > min;
 
     // Houses: landmarks first, everything else fills the gaps
     const placed = [];
@@ -216,7 +348,7 @@ export class World3D {
     const group = new THREE.Group();
     k.side = '';
     const cast = ['brick', 'roof', 'matte', 'tree', 'cut'];
-    const receive = ['brick', 'roof', 'matte', 'paving', 'road', 'paint', 'win'];
+    const receive = ['brick', 'roof', 'matte', 'paving', 'road', 'paint', 'win', 'grass'];
     for (const name of [...k.buckets.keys()]) {
       const geo = k.geometry(name);
       k.buckets.delete(name);
@@ -228,7 +360,7 @@ export class World3D {
         m.receiveShadow = receive.includes(kind);
         m.matrixAutoUpdate = false;
         if (kind === 'glass') m.renderOrder = 2;
-        m.visible = this._shown(name);
+        this._place(m);
         group.add(m);
       }
       yield;
@@ -274,7 +406,7 @@ export class World3D {
       both('paving', ROAD.curb, CURB, ROAD.bike, CURB, '#d2776a', 0.9);
       both('paving', ROAD.bike, CURB, ROAD.walk, CURB, '#ebe7de', 1.3);
       both('matte', ROAD.walk, CURB, ROAD.walk + 0.14, CURB, '#c9c5bb');
-      both('matte', ROAD.walk + 0.14, CURB, ROAD.walk + 0.6, -0.04, '#79b559');
+      both('grass', ROAD.walk + 0.14, CURB, ROAD.walk + 0.6, -0.04, '#ffffff', 700); // same scale as the big lawn
     }
     // Broken centre line, 3 m on and 3 m off
     for (let s = Math.ceil(s0 / 6) * 6; s < s1; s += 6) this._mark(k, s, s + 3, -0.08, 0.08);
@@ -410,13 +542,16 @@ export class World3D {
 
   setMood(night, rain) {
     this.night = night;
+    this.rainy = rain;
     const m = this.mats;
-    m.win.emissive.set(night ? '#ffffff' : '#000000');
-    m.win.emissiveIntensity = night ? 1.05 : 0;
+    for (const w of [m.win, this.fadeMats.L.win, this.fadeMats.R.win]) {
+      w?.emissive.set(night ? '#ffffff' : '#000000');
+      if (w) w.emissiveIntensity = night ? 1.05 : 0;
+    }
     m.sign.emissive.set(night ? '#ffffff' : '#000000');
     m.sign.emissiveIntensity = night ? 0.45 : 0;
     m.bulb.color.set(night ? '#fff0c0' : '#f2f5f7');
-    m.road.roughness = rain ? 0.22 : 0.96;
+    m.road.roughness = rain ? 0.22 : LOOK_3D[this.style || 'storybook'].roadRough;
     m.road.envMapIntensity = rain ? 1.3 : 0.4;
     m.road.color.set(rain ? '#8f989f' : '#ffffff');
     m.paving.color.set(rain ? '#b3b8ba' : '#ffffff');
@@ -427,11 +562,75 @@ export class World3D {
     return (this.night || !name.startsWith('pool')) && !(this.hidden && name.endsWith(this.hidden));
   }
 
-  /** The camera beside the road must not look into houses, trees and shelters. side: 'L', 'R' or null */
-  cutAway(side) {
+  /** Visibility and material of one mesh: solid, fading or gone. */
+  _place(mesh) {
+    const { name } = mesh;
+    const fade = SIDE.test(name) ? this.fades[name.slice(-1)] : null;
+    if (!fade) {
+      mesh.visible = this._shown(name);
+      if (mesh.userData.solid) mesh.material = mesh.userData.solid;
+      return;
+    }
+    const side = name.slice(-1);
+    const kind = name.replace(SIDE, '');
+    if (!this.mats[kind]) { // the name board of a stop: too small to be worth a pattern
+      mesh.visible = fade.cut.value < 0.5;
+      return;
+    }
+    mesh.userData.solid ??= mesh.material;
+    mesh.material = this.fadeMats[side][kind] ??= fading(mesh.userData.solid, fade.cut);
+    mesh.visible = this.night || kind !== 'pool';
+  }
+
+  _placeSide(side) {
+    for (const p of this.pieces) for (const o of p.group?.children || []) if (o.name.endsWith(side) && SIDE.test(o.name)) this._place(o);
+  }
+
+  /**
+   * The camera beside the road must not look into houses, trees and shelters: they dissolve within a quarter second.
+   * side: 'L', 'R' or null
+   */
+  cutAway(side, atOnce = false) {
     if (side === this.hidden) return;
+    const before = this.hidden;
     this.hidden = side;
-    for (const p of this.pieces) for (const o of p.group?.children || []) if (SIDE.test(o.name)) o.visible = this._shown(o.name);
+    for (const [s, to] of [[before, 0], [side, 1]]) {
+      if (!s) continue;
+      if (atOnce) delete this.fades[s];
+      else {
+        const cut = (this.cuts ??= { L: { value: 0 }, R: { value: 0 } })[s];
+        cut.value = 1 - to;
+        this.fades[s] = { cut, to };
+      }
+      this._placeSide(s);
+    }
+  }
+
+  /** Moves running fades on. */
+  tick(dt) {
+    for (const [side, f] of Object.entries(this.fades)) {
+      f.cut.value = clamp(f.cut.value + (f.to ? dt : -dt) / FADE_S, 0, 1);
+      if (f.cut.value === f.to) delete this.fades[side];
+      this._placeSide(side);
+    }
+  }
+
+  /** Compiles the dissolving versions while loading, not in the middle of the ride. */
+  fadeSamples() {
+    this.cuts ??= { L: { value: 0 }, R: { value: 0 } };
+    const geo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
+    const group = new THREE.Group();
+    for (const kind of ['brick', 'roof', 'matte', 'tree', 'far', 'paving', 'win', 'sign', 'glass', 'cut']) {
+      for (const side of ['L', 'R']) {
+        this.fadeMats[side][kind] ??= fading(this.mats[kind], this.cuts[side]);
+        const m = new THREE.Mesh(geo, this.fadeMats[side][kind]);
+        m.receiveShadow = true;
+        m.frustumCulled = false;
+        group.add(m);
+      }
+    }
+    return group;
   }
 
   /** phaseOf(physical index) -> 'green' | 'yellow' | 'red' | 'redyellow' */

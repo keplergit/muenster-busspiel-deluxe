@@ -1,8 +1,33 @@
 /**
- * All sounds are synthesised, so the game needs no audio files and works offline.
- * Routing: effects / engine / ambience -> master -> limiter -> speakers (gentle on small ears).
+ * Sound effects are synthesised, the voice consists of recorded clips (public/audio/voice).
+ *
+ *   engine, rain, siren -> bed --+
+ *   effects ---------------> fx -+-> master -> limiter -> speakers (gentle on small ears)
+ *   voice clips ------> voiceBus ------------^   ("Geräusche" and "Stimme" are independent of each other)
  */
-const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{FE0F}]/gu;
+import { createVoiceQueue } from './voiceQueue.js';
+
+const VOICE_URL = './public/audio/voice/';
+const MAX_DECODED = 40; // all clips decoded would take about 170 MB
+const MAX_DOWNLOADS = 3;
+const RETRY_MS = 30000;
+const LOUDNESS = 0.11; // every clip is brought to this RMS
+
+/** Where does the voice begin and end? The recordings carry about 0.2 s of silence before and 0.9 s after the words. */
+export function trimClip(data, rate) {
+  const step = Math.max(1, Math.round(rate / 2000));
+  let a = 0;
+  let b = data.length - 1;
+  while (a < b && Math.abs(data[a]) < 0.01) a += 1;
+  while (b > a && Math.abs(data[b]) < 0.01) b -= 1;
+  let sum = 0;
+  let n = 0;
+  for (let i = a; i < b; i += step, n++) sum += data[i] * data[i];
+  const from = Math.max(0, a / rate - 0.015);
+  const to = Math.min(data.length / rate, b / rate + 0.04);
+  const rms = Math.sqrt(sum / Math.max(1, n));
+  return { offset: from, duration: Math.max(0.05, to - from), gain: Math.min(1.5, Math.max(0.7, LOUDNESS / (rms || LOUDNESS))) };
+}
 
 class BusAudio {
   constructor() {
@@ -12,16 +37,17 @@ class BusAudio {
     this.rainGain = null;
     this.soundOn = true;
     this.voiceOn = true;
-    this.speech = { priority: -1, until: 0 };
-    this.germanVoice = null;
-    if ('speechSynthesis' in window) {
-      const pick = () => {
-        const voices = window.speechSynthesis.getVoices().filter((v) => /^de/i.test(v.lang));
-        this.germanVoice = voices.find((v) => /natural|premium|enhanced/i.test(v.name)) || voices.find((v) => v.localService) || voices[0] || null;
-      };
-      pick();
-      window.speechSynthesis.addEventListener?.('voiceschanged', pick);
-    }
+    this.clips = new Map(); // id -> { state: 'waiting' | 'loading' | 'loaded' | 'failed', bytes, failedAt }
+    this.decoded = new Map(); // id -> { buffer, offset, duration, gain }, oldest first
+    this.wanted = []; // still to be downloaded
+    this.downloads = 0;
+    this.playing = null;
+    this.spoken = []; // the last clips, for tests and debugging
+    this.queue = createVoiceQueue({
+      now: () => performance.now(),
+      start: (id) => this._startClip(id),
+      fadeOut: (ms) => this._fadeClip(ms)
+    });
   }
 
   /** Browsers only allow sound after the first touch, so this is called from every button. */
@@ -29,14 +55,24 @@ class BusAudio {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
+      try {
+        // iPhone and iPad: play even if the mute switch is on, like a video would.
+        if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      } catch {
+        // Not supported: the game then follows the mute switch.
+      }
       const ctx = new AC();
       this.ctx = ctx;
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -14;
       limiter.ratio.value = 8;
+      limiter.connect(ctx.destination);
       this.master = ctx.createGain();
       this.master.gain.value = this.soundOn ? 0.9 : 0;
-      this.master.connect(limiter).connect(ctx.destination);
+      this.master.connect(limiter);
+      this.voiceBus = ctx.createGain();
+      this.voiceBus.gain.value = 1.25;
+      this.voiceBus.connect(limiter);
       this.fx = ctx.createGain();
       this.fx.connect(this.master);
       this.bed = ctx.createGain(); // engine + ambience, gets quieter while somebody speaks
@@ -47,7 +83,8 @@ class BusAudio {
       const data = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume().catch(() => {});
+    // Also 'interrupted' (iOS, after a phone call) has to be woken up again.
+    if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
@@ -58,12 +95,12 @@ class BusAudio {
 
   setVoice(on) {
     this.voiceOn = on;
-    if (!on) window.speechSynthesis?.cancel();
+    if (!on) this.queue.clear();
   }
 
   /** Home button or locked screen: be completely silent. */
   pause() {
-    window.speechSynthesis?.cancel();
+    this.queue.clear();
     this.ctx?.suspend().catch(() => {});
   }
 
@@ -128,6 +165,7 @@ class BusAudio {
   // -------------------------------------------------------------- engine, road, rain, siren (called every frame)
 
   update({ speedMs, accel, isElectric, driving, rain, siren }) {
+    this.queue.tick();
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const t = ctx.currentTime;
@@ -159,7 +197,10 @@ class BusAudio {
     e.gain.gain.setTargetAtTime(vol, t, 0.1);
     e.roll.gain.setTargetAtTime(driving ? norm * (rain ? 0.05 : 0.03) : 0, t, 0.15);
     this.rainGain.gain.setTargetAtTime(rain ? 0.045 : 0, t, 0.4);
-    this.bed.gain.setTargetAtTime(this.speaking ? 0.45 : 1, t, 0.15);
+    // Quickly out of the way of the voice, slowly back again
+    const speaking = this.queue.speaking;
+    this.bed.gain.setTargetAtTime(speaking ? 0.35 : 1, t, speaking ? 0.03 : 0.12);
+    this.fx.gain.setTargetAtTime(speaking ? 0.7 : 1, t, speaking ? 0.03 : 0.12);
 
     // Martinshorn: gets louder as it comes closer, and lower once it has passed.
     const near = siren ? Math.max(0, 1 - Math.abs(siren.rel) / 130) : 0;
@@ -301,36 +342,114 @@ class BusAudio {
 
   // -------------------------------------------------------------- voice
 
-  get speaking() {
-    return performance.now() < this.speech.until;
+  /**
+   * Speaks recorded clips one after the other, see voiceLines.js for the ids.
+   * cls: 'urgent' | 'announce' | 'hint' | 'ambient', see voiceQueue.js for who may interrupt whom.
+   */
+  say(ids, cls = 'announce', opts = {}) {
+    if (!this.voiceOn || !ids?.length) return false;
+    this.load(ids, true);
+    return this.queue.push({ ids, cls, ...opts });
   }
 
-  /**
-   * Speaks German text. A less important sentence never interrupts a more important one.
-   * priority: 0 = nice to have, 1 = normal, 2 = important
-   */
-  say(text, priority = 1) {
-    if (!this.voiceOn || !text || !('speechSynthesis' in window)) return;
-    if (this.speaking && priority < this.speech.priority) return;
-    const clean = String(text).replace(EMOJI, '').replace(/\s+/g, ' ').trim();
-    if (!clean) return;
-    try {
-      const synth = window.speechSynthesis;
-      synth.cancel();
-      const u = new SpeechSynthesisUtterance(clean);
-      u.lang = 'de-DE';
-      if (this.germanVoice) u.voice = this.germanVoice;
-      u.rate = 0.95;
-      u.pitch = 1.08;
-      // Some browsers never report the end of an utterance, so estimate it as a fallback.
-      const token = { priority, until: performance.now() + 900 + clean.length * 85 };
-      this.speech = token;
-      u.onend = () => { token.until = 0; };
-      u.onerror = () => { token.until = 0; };
-      synth.speak(u);
-    } catch {
-      this.speech.until = 0; // no speech on this device: pictures and sounds still explain everything
+  /** Forget everything that was still to be said, e.g. when the screen changes. */
+  hush() {
+    this.queue.clear();
+  }
+
+  /** Downloads clips in the background. `soon`: before everything else that is waiting. */
+  load(ids, soon = false) {
+    const fresh = [...new Set(ids)].filter((id) => {
+      const c = this.clips.get(id);
+      return !c || (soon && c.state === 'waiting') || (c.state === 'failed' && performance.now() - c.failedAt > RETRY_MS);
+    });
+    for (const id of fresh) this.clips.set(id, { state: 'waiting' });
+    if (soon) this.wanted = [...fresh, ...this.wanted.filter((id) => !fresh.includes(id))];
+    else this.wanted.push(...fresh);
+    this._download();
+  }
+
+  /** Clips which are needed soon: downloaded and unpacked in advance, so they start without any delay. */
+  prepare(ids) {
+    this.warm = new Set(ids);
+    this.load(ids);
+    for (const id of ids) if (this.clips.get(id).state === 'loaded') this._decode(id);
+  }
+
+  _download() {
+    while (this.downloads < MAX_DOWNLOADS && this.wanted.length) {
+      const id = this.wanted.shift();
+      const clip = this.clips.get(id);
+      if (clip.state !== 'waiting') continue;
+      clip.state = 'loading';
+      this.downloads++;
+      fetch(`${VOICE_URL}${id}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+        .then((bytes) => {
+          Object.assign(clip, { state: 'loaded', bytes });
+          if (this.warm?.has(id)) this._decode(id);
+        })
+        .catch(() => Object.assign(clip, { state: 'failed', failedAt: performance.now() })) // pictures and sounds still explain everything
+        .finally(() => {
+          this.downloads--;
+          this._download();
+        });
     }
+  }
+
+  _decode(id) {
+    const clip = this.clips.get(id);
+    if (!this.ctx || clip.decoding || this.decoded.has(id)) return;
+    clip.decoding = true;
+    new Promise((ok, no) => { this.ctx.decodeAudioData(clip.bytes.slice(0), ok, no)?.catch(no); }) // old Safari only knows callbacks
+      .then((buffer) => {
+        this.decoded.set(id, { buffer, ...trimClip(buffer.getChannelData(0), buffer.sampleRate) });
+        for (const old of this.decoded.keys()) {
+          if (this.decoded.size <= MAX_DECODED) break;
+          this.decoded.delete(old);
+        }
+      })
+      .catch(() => Object.assign(clip, { state: 'failed', failedAt: performance.now() }))
+      .finally(() => { clip.decoding = false; });
+  }
+
+  /** Called by the queue. Returns the length in ms, null = not ready yet, 0 = not available. */
+  _startClip(id) {
+    const { ctx } = this;
+    if (!ctx) return 0;
+    if (ctx.state !== 'running') return null;
+    const clip = this.clips.get(id);
+    if (!clip || clip.state === 'failed') return 0;
+    const ready = this.decoded.get(id);
+    if (!ready) {
+      if (clip.state === 'loaded') this._decode(id);
+      return null;
+    }
+    this.decoded.delete(id); // most recently used goes to the end
+    this.decoded.set(id, ready);
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    src.buffer = ready.buffer;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(ready.gain, t + 0.008);
+    src.connect(g).connect(this.voiceBus);
+    src.start(t, ready.offset, ready.duration);
+    src.onended = () => g.disconnect();
+    this.playing = { src, g };
+    this.spoken.push(id);
+    if (this.spoken.length > 200) this.spoken.shift();
+    return ready.duration * 1000;
+  }
+
+  _fadeClip(ms) {
+    if (!this.playing) return;
+    const { src, g } = this.playing;
+    const t = this.ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setTargetAtTime(0, t, ms / 3000);
+    src.stop(t + ms / 1000 + 0.02);
+    this.playing = null;
   }
 }
 

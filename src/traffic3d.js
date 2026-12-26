@@ -1,11 +1,17 @@
 /** Oncoming vehicles in 3D. Front towards -z, road at y = 0. Shapes are built once per type and colour. */
 import * as THREE from 'three';
+import { LOOK_3D } from './visualStyle.js';
 import { Kit, mix, roundedSlab } from './geo3d.js';
 import { VEHICLE_LENGTH } from './traffic.js';
 import { fillRR, FONT, makeCanvas } from './draw2d.js';
 import { toTexture } from './textures3d.js';
 
 const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.05 });
+/** Matt like painted wood in the picture book, polished in the realistic look. */
+export function setTrafficStyle(style) {
+  const { roughness, metalness, env } = LOOK_3D[style].bus;
+  Object.assign(paint, { roughness, metalness, envMapIntensity: env });
+}
 const glass = new THREE.MeshStandardMaterial({ color: '#26333f', roughness: 0.08, metalness: 0.5 });
 const rubber = new THREE.MeshLambertMaterial({ vertexColors: true });
 const lampFront = new THREE.MeshBasicMaterial({ color: '#fff7d8' });

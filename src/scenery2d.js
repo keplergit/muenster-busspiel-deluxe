@@ -1,14 +1,51 @@
 /**
  * Houses, trees and landmarks for the side view. Everything is painted once into a sprite
- * (plus a second one with the lit windows for the evening) and only copied afterwards.
+ * (and, for the evening, a second one with only the lit windows) and only copied afterwards.
+ * Picture book: the painted houses from public/assets, everything else gets an ink outline and paper.
+ * Realistic: brick and roof textures, shadows under the eaves, reflections in the windows.
  * Units: centimetres, ground at y = 0, centred on x = 0.
  */
 import { circle, fillRR, FONT, makeCanvas, poly, rr, shade, vGrad } from './draw2d.js';
 import { makeRng } from './rng.js';
+import { image, pattern } from './assets.js';
+import { LOOK_2D } from './visualStyle.js';
+import { WIMMEL } from './wimmelData.js';
+
+let real = false; // style and size of the sprite that is being painted right now
+let ppcm = 1;
+
+/** Multiplies a neutral texture onto the current clip. */
+function texture(g, name, x, y, w, h, size, alpha = 1) {
+  const p = real && pattern(g, name, size, ppcm);
+  if (!p) return false;
+  g.save();
+  g.globalCompositeOperation = 'multiply';
+  g.globalAlpha = alpha;
+  g.fillStyle = p;
+  g.fillRect(x, y, w, h);
+  g.restore();
+  return true;
+}
+
+/** Shadow of the roof on the wall and dirt near the ground: gives flat walls some depth. */
+function wallLight(g, x, y, w, h) {
+  if (!real) return;
+  g.fillStyle = vGrad(g, y, y + 70, 'rgba(10,12,25,.42)', 'rgba(10,12,25,0)');
+  g.fillRect(x, y, w, 70);
+  g.fillStyle = vGrad(g, y + h - 110, y + h, 'rgba(25,20,15,0)', 'rgba(25,20,15,.3)');
+  g.fillRect(x, y + h - 110, w, 110);
+  const side = g.createLinearGradient(x, 0, x + w, 0);
+  side.addColorStop(0, 'rgba(255,240,215,.14)');
+  side.addColorStop(0.55, 'rgba(255,240,215,0)');
+  side.addColorStop(1, 'rgba(10,12,30,.2)');
+  g.fillStyle = side;
+  g.fillRect(x, y, w, h);
+}
 
 function bricks(g, x, y, w, h, color) {
   g.fillStyle = vGrad(g, y, y + h, shade(color, 0.08), color, shade(color, -0.1));
   g.fillRect(x, y, w, h);
+  if (texture(g, 'tex-brick-n', x, y, w, h, 176)) return;
   g.save();
   g.beginPath();
   g.rect(x, y, w, h);
@@ -35,11 +72,21 @@ function win(g, l, x, y, w, h, { frame = '#ffffff', sill = true, flowers = 0, li
   if (sill) g.fillStyle = 'rgba(0,0,0,.18)', g.fillRect(x - 3, y + 4, w + 10, h + 4);
   g.fillStyle = frame;
   g.fillRect(x - 6, y - 6, w + 12, h + 12);
-  g.fillStyle = vGrad(g, y, y + h, '#5d8097', '#a9cbdc');
-  g.fillRect(x, y, w, h);
-  g.fillStyle = 'rgba(255,255,255,.75)'; // curtains
-  poly(g, [[x, y], [x + w * 0.3, y], [x + w * 0.14, y + h], [x, y + h]], 'rgba(255,255,255,.6)');
-  poly(g, [[x + w, y], [x + w * 0.7, y], [x + w * 0.86, y + h], [x + w, y + h]], 'rgba(255,255,255,.6)');
+  if (real) {
+    // Dark glass that mirrors the sky at a slant
+    g.fillStyle = vGrad(g, y, y + h, '#8fb4cc', '#33475a', '#1d2a36');
+    g.fillRect(x, y, w, h);
+    poly(g, [[x + w * 0.45, y], [x + w * 0.95, y], [x + w * 0.5, y + h], [x, y + h]], 'rgba(200,226,242,.16)');
+    g.fillStyle = 'rgba(0,0,0,.4)';
+    g.fillRect(x, y, w, 7);
+    g.fillRect(x, y, 5, h);
+  } else {
+    g.fillStyle = vGrad(g, y, y + h, '#5d8097', '#a9cbdc');
+    g.fillRect(x, y, w, h);
+  }
+  const curtain = `rgba(255,255,255,${real ? 0.3 : 0.6})`;
+  poly(g, [[x, y], [x + w * 0.3, y], [x + w * 0.14, y + h], [x, y + h]], curtain);
+  poly(g, [[x + w, y], [x + w * 0.7, y], [x + w * 0.86, y + h], [x + w, y + h]], curtain);
   g.fillStyle = frame;
   for (let i = 1; i <= bars; i++) g.fillRect(x + (w * i) / (bars + 1) - 2.5, y, 5, h);
   g.fillRect(x, y + h * 0.36, w, 4.5);
@@ -81,7 +128,9 @@ function tiles(g, pts, color) {
   const xs = pts.map((p) => p[0]);
   const top = Math.min(...ys);
   const bot = Math.max(...ys);
-  for (let y = top; y < bot; y += 15) {
+  const x0 = Math.min(...xs);
+  const textured = texture(g, 'tex-roof-n', x0, top, Math.max(...xs) - x0, bot - top, 330);
+  for (let y = textured ? bot : top; y < bot; y += 15) {
     g.fillStyle = 'rgba(0,0,0,.16)';
     g.fillRect(Math.min(...xs), y, Math.max(...xs) - Math.min(...xs), 3);
   }
@@ -111,6 +160,19 @@ function tree(g, x, h, seed, greens = ['#2f7a35', '#4c9e42', '#76bd55']) {
     g.stroke();
   }
   const R = h * 0.3;
+  if (real) {
+    // Many small leaves, light from the upper left
+    const n = greens.map((c) => [shade(c, -0.3), shade(c, -0.12), shade(c, 0.05)]);
+    for (let i = 0; i < 520; i++) {
+      const a = rnd() * 6.3;
+      const d = Math.sqrt(rnd()) * R;
+      const [dx, dy] = [Math.cos(a) * d * 1.12, Math.sin(a) * d];
+      const light = i / 520 * 1.5 - (dx + dy) / R * 0.75 + rnd() * 0.5;
+      const tone = light > 1.25 ? 2 : light > 0.6 ? 1 : 0;
+      circle(g, x + dx, -h * 0.68 + dy, R * (0.17 - tone * 0.035) * (0.7 + rnd() * 0.6), n[tone][(rnd() * 3) | 0]);
+    }
+    return;
+  }
   for (const [layer, col] of greens.entries()) {
     for (let i = 0; i < 16; i++) {
       const a = rnd() * 6.3;
@@ -142,6 +204,7 @@ const HOUSES = {
     g.fillStyle = '#6b3a2b';
     fillRR(g, 130, -850, 60, 150, 4, '#8d3f2a');
     poly(g, [[-372, -490], [0, -900], [372, -490], [338, -480], [0, -846], [-338, -480]], '#5c3a32');
+    wallLight(g, -330, -520, 660, 520);
     win(g, l, -45, -680, 90, 110, { flowers: 0 });
     for (const x of [-250, -50, 150]) win(g, l, x, -450, 100, 120, { flowers: x === -50 ? 0 : 1, lit: x !== 150 });
     win(g, l, -260, -210, 120, 130, { flowers: 2, bars: 2 });
@@ -155,6 +218,7 @@ const HOUSES = {
     fillRR(g, -300, -800, 70, 160, 4, '#8d3f2a');
     tiles(g, [[-470, -470], [-400, -740], [400, -740], [470, -470]], ['#47525e', '#8f3b28', '#3d4a45'][v % 3]);
     bricks(g, -430, -475, 860, 475, ['#b8663f', '#a5523a', '#c98d5e'][v % 3]);
+    wallLight(g, -430, -475, 860, 475);
     for (const x of [-250, 150]) {
       poly(g, [[x - 30, -520], [x - 30, -640], [x + 50, -700], [x + 130, -640], [x + 130, -520]], '#f3efe6');
       poly(g, [[x - 48, -630], [x + 50, -716], [x + 148, -630], [x + 130, -622], [x + 50, -690], [x - 30, -622]], '#333c46');
@@ -181,6 +245,7 @@ const HOUSES = {
     tiles(g, [[-400, -540], [-250, -780], [250, -780], [400, -540]], '#a83d26');
     g.fillStyle = vGrad(g, -545, 0, top, bottom);
     g.fillRect(-350, -545, 700, 545);
+    wallLight(g, -350, -545, 700, 545);
     g.fillStyle = shade(bottom, -0.16);
     g.fillRect(-350, -34, 700, 34);
     for (const x of [-280, -60, 160]) {
@@ -200,6 +265,7 @@ const HOUSES = {
   flats(g, l) {
     g.fillStyle = vGrad(g, -1130, 0, '#eee7da', '#d8cfbe');
     g.fillRect(-470, -1130, 940, 1130);
+    wallLight(g, -470, -1130, 940, 1130);
     g.fillStyle = '#5b6771';
     g.fillRect(-484, -1150, 968, 26);
     g.fillStyle = '#e0a13a';
@@ -268,6 +334,7 @@ const LANDMARKS = {
   church(g, l) {
     tiles(g, [[-120, -640], [-60, -900], [560, -900], [620, -640]], '#4b5560');
     bricks(g, -90, -645, 680, 645, '#a5492f');
+    wallLight(g, -90, -645, 680, 645);
     for (const x of [60, 220, 380, 510]) {
       for (const c of [g, l]) {
         c.fillStyle = c === g ? vGrad(g, -520, -160, '#4a6fc0', '#c04a6e') : '#ffcf70';
@@ -281,6 +348,7 @@ const LANDMARKS = {
       }
     }
     bricks(g, -380, -1250, 300, 1250, '#97402a');
+    wallLight(g, -380, -1250, 300, 1250);
     poly(g, [[-400, -1245], [-230, -1800], [-60, -1245]], '#3f7f72');
     g.fillStyle = '#d9b13a';
     g.fillRect(-234, -1870, 8, 80);
@@ -300,6 +368,7 @@ const LANDMARKS = {
   hbf(g, l) {
     g.fillStyle = vGrad(g, -760, 0, '#eef3f7', '#c8d3dc');
     g.fillRect(-900, -640, 1800, 640);
+    wallLight(g, -900, -640, 1800, 640);
     fillRR(g, -960, -700, 1920, 70, 10, '#2c4a68');
     for (let x = -860; x < 860; x += 124) {
       g.fillStyle = vGrad(g, -600, -230, '#5fa0c6', '#c5e4f2');
@@ -316,11 +385,12 @@ const LANDMARKS = {
       l.fillStyle = '#ffe3a0';
       l.fillRect(x, -190, 180, 190);
     }
-    sign(g, 'DB', -300, -770, 150, 100, '#ffffff', '#e0291c', 82);
-    sign(g, 'Münster Hbf', 130, -770, 620, 100, '#17324d', '#ffffff', 82);
+    sign(g, 'DB', -300, -300, 150, 100, '#ffffff', '#e0291c', 82);
+    sign(g, 'Münster Hbf', 130, -300, 620, 100, '#17324d', '#ffffff', 82);
   },
   idenbrock(g, l) {
     bricks(g, -760, -560, 1520, 560, '#b8663f');
+    wallLight(g, -760, -560, 1520, 560);
     g.fillStyle = '#e8edf1';
     g.fillRect(-780, -590, 1560, 40);
     for (let x = -690; x < 640; x += 190) win(g, l, x, -500, 130, 110, { bars: 2, lit: (x / 10) % 3 !== 0 });
@@ -337,6 +407,7 @@ const LANDMARKS = {
   },
   school(g, l) {
     bricks(g, -800, -610, 1600, 610, '#a8573a');
+    wallLight(g, -800, -610, 1600, 610);
     g.fillStyle = '#47525e';
     g.fillRect(-830, -650, 1660, 48);
     for (let x = -740; x < 700; x += 205) {
@@ -375,6 +446,7 @@ const LANDMARKS = {
     tiles(g, [[-440, -500], [-330, -760], [330, -760], [440, -500]], '#8d3f2a');
     g.fillStyle = vGrad(g, -505, 0, '#fff0cf', '#f0d7a4');
     g.fillRect(-400, -505, 800, 505);
+    wallLight(g, -400, -505, 800, 505);
     for (const x of [-300, -60, 180]) win(g, l, x, -450, 120, 110, { flowers: 1 });
     fillRR(g, -350, -240, 420, 200, 6, '#bfe0ee');
     l.fillStyle = '#ffe3a0';
@@ -398,6 +470,7 @@ const LANDMARKS = {
   station(g, l) {
     tiles(g, [[-620, -430], [-540, -640], [540, -640], [620, -430]], '#47525e');
     bricks(g, -560, -435, 1120, 435, '#b8663f');
+    wallLight(g, -560, -435, 1120, 435);
     for (const x of [-480, -300, 180, 360]) win(g, l, x, -330, 120, 210, { bars: 2 });
     fillRR(g, -130, -520, 260, 520, 4, '#f3efe6');
     door(g, 0, 160, 270, '#35506b');
@@ -504,25 +577,116 @@ const SMALL = {
 
 export const HOUSE_KINDS = Object.keys(HOUSES);
 export const spriteWidth = (kind) => SIZE[kind][0];
-const cache = new Map();
 
-/** pxm = device pixels per metre; the variant only changes the colours of houses */
-export function getSprite(kind, pxm, variant = 0) {
-  const key = `${kind}_${variant}_${pxm.toFixed(1)}`;
-  if (cache.has(key)) return cache.get(key);
-  if (cache.size > 110) cache.clear();
-  const [w, h] = SIZE[kind];
-  const make = () => {
-    const c = makeCanvas(w * pxm, h * pxm);
-    const g = c.getContext('2d');
-    g.translate(c.width / 2, c.height - 0.1 * pxm);
-    g.scale(pxm / 100, pxm / 100);
-    return [c, g];
-  };
-  const [day, g] = make();
-  const [lights, l] = make();
-  (HOUSES[kind] || LANDMARKS[kind] || SMALL[kind])(g, l, variant);
-  const sprite = { day, lights, w, h };
+// ---------------------------------------------------------------- painted houses of the picture book
+
+/** kind -> painting. Where there is no painting, the drawn house gets an ink outline. */
+const PAINTED = {
+  gable: 'house-brick', eaves: 'house-plaster', plaster: 'house-plaster', church: 'church', hbf: 'hbf',
+  idenbrock: 'idenbrock', school: 'school', bakery: 'bakery', park: 'park'
+};
+const WIDER = { gable: 1.12, eaves: 1.02, plaster: 1.08, church: 1.16, bakery: 1.06 }; // paving and hedges stick out
+/** Houses in a row must not look like copies: a wash of colour. Signs are only on landmarks, which keep theirs. */
+const WASH = ['rgba(255,255,255,0)', 'rgba(255,214,150,.42)', 'rgba(196,214,235,.5)'];
+
+function paintedSprite(kind, name, pxm, variant, lights) {
+  const pic = image(`wimmel-${name}${lights ? '-lit' : ''}`);
+  if (!pic) return null;
+  const { w, h, ground } = WIMMEL[name];
+  const pw = SIZE[kind][0] * (WIDER[kind] || 1) * pxm;
+  const ph = (pw * h) / w;
+  const c = makeCanvas(pw, ph);
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  const house = kind in HOUSES;
+  if (house && variant === 1) {
+    g.translate(c.width, 0);
+    g.scale(-1, 1);
+  }
+  g.drawImage(pic, 0, 0, c.width, c.height);
+  if (house && variant && !lights) {
+    const mask = makeCanvas(c.width, c.height);
+    mask.getContext('2d').drawImage(c, 0, 0);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = WASH[variant];
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(mask, 0, 0);
+  }
+  return { canvas: c, base: ph * (1 - ground) };
+}
+
+/** Pen outline round the silhouette and a little warm paper on the colours. */
+export function inked(canvas, width, { ink, wash = 'rgba(255,232,196,.5)' } = {}) {
+  const { width: w, height: h } = canvas;
+  const line = makeCanvas(w, h);
+  const l = line.getContext('2d');
+  for (let i = 0; i < 12; i++) l.drawImage(canvas, Math.cos(i * 0.5236) * width, Math.sin(i * 0.5236) * width);
+  l.globalCompositeOperation = 'source-in';
+  l.fillStyle = ink;
+  l.fillRect(0, 0, w, h);
+  const g = canvas.getContext('2d');
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'destination-over';
+  g.drawImage(line, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.globalAlpha = 0.16;
+  g.fillStyle = wash;
+  g.fillRect(0, 0, w, h);
+  g.restore();
+  return canvas;
+}
+
+// ---------------------------------------------------------------- sprite store
+
+const MAX_BYTES = 72 * 1024 * 1024;
+const cache = new Map(); // least recently used first
+let bytes = 0;
+const nowhere = typeof document === 'undefined' ? null : makeCanvas(1, 1).getContext('2d');
+
+/**
+ * pxm = device pixels per metre; the variant only changes the colours of houses.
+ * Returns { canvas, base }: `base` = pixels below the ground line.
+ */
+export function getSprite(kind, pxm, { variant = 0, lights = false, style = 'storybook' } = {}) {
+  const name = style === 'storybook' ? PAINTED[kind] : null;
+  const ready = name ? Boolean(image(`wimmel-${name}`)) : style === 'realistic' && Boolean(image('tex-brick-n') && image('tex-roof-n'));
+  const key = `${style}_${kind}_${variant}_${pxm.toFixed(1)}_${lights}_${ready}`;
+  let sprite = cache.get(key);
+  if (sprite) {
+    cache.delete(key);
+    cache.set(key, sprite);
+    return sprite;
+  }
+  sprite = (ready && name && paintedSprite(kind, name, pxm, variant, lights)) || drawnSprite(kind, pxm, variant, lights, style);
+  // The night picture may still be on its way: then this one is only good for now.
+  if (name && ready && lights && WIMMEL[name].lit && !image(`wimmel-${name}-lit`)) return { canvas: makeCanvas(1, 1), base: 0 };
+  sprite.bytes = sprite.canvas.width * sprite.canvas.height * 4;
+  bytes += sprite.bytes;
   cache.set(key, sprite);
+  for (const [k, old] of cache) {
+    if (bytes <= MAX_BYTES || k === key) break;
+    cache.delete(k);
+    bytes -= old.bytes;
+  }
   return sprite;
+}
+
+function drawnSprite(kind, pxm, variant, lights, style) {
+  const [w, h] = SIZE[kind];
+  const canvas = makeCanvas(w * pxm, h * pxm);
+  const g = canvas.getContext('2d');
+  g.translate(canvas.width / 2, canvas.height - 0.1 * pxm);
+  g.scale(pxm / 100, pxm / 100);
+  real = style === 'realistic';
+  ppcm = pxm / 100;
+  const paint = HOUSES[kind] || LANDMARKS[kind] || SMALL[kind];
+  if (lights) paint(nowhere, g, variant);
+  else {
+    paint(g, nowhere, variant);
+    if (!real) inked(canvas, Math.max(0.8, (LOOK_2D.storybook.inkWidth * pxm) / 100), LOOK_2D.storybook);
+  }
+  return { canvas, base: 0.1 * pxm };
 }

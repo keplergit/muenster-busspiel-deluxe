@@ -18,9 +18,9 @@ export const DRIVER = { id: 'driver', size: 1.02, skin: '#f0c6a0', hair: '#5b3a1
 
 /** Who crosses the zebra? The duck family is the star of the show. */
 export const WALKER_GROUPS = [
-  { kind: 'ducks', say: 'Rot! Die Entenfamilie watschelt über die Straße.' },
-  { kind: 'people', ids: ['oma', 'ben'], say: 'Rot! Die Oma geht mit ihrem Enkel rüber.' },
-  { kind: 'people', ids: ['lena', 'mia', 'linh'], say: 'Rot! Die Kinder gehen über die Straße.' }
+  { kind: 'ducks', clip: 'red_ducks', text: 'Rot! Die Entenfamilie watschelt über die Straße.' },
+  { kind: 'people', ids: ['oma', 'ben'], clip: 'red_oma', text: 'Rot! Die Oma geht mit ihrem Enkel rüber.' },
+  { kind: 'people', ids: ['lena', 'mia', 'linh'], clip: 'red_kids', text: 'Rot! Die Kinder gehen über die Straße.' }
 ];
 
 export const personById = (id) => PEOPLE.find((p) => p.id === id) || PEOPLE[0];

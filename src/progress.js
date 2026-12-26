@@ -11,6 +11,7 @@ const DEFAULTS = {
   rim: 'steel',
   trackMode: 'straight',
   view: '3d',
+  visualStyle: 'storybook',
   assist: true,
   sound: true,
   voice: true,

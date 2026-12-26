@@ -10,7 +10,11 @@ import { drawCyclist, drawVehicle } from './traffic2d.js';
 import { drawDuck, drawPerson } from './people2d.js';
 import { getSprite, HOUSE_KINDS, spriteWidth } from './scenery2d.js';
 import { circle, fillRR, fitCanvas, FONT, glow, makeCanvas, vGrad } from './draw2d.js';
-import { clamp, damp, hash32, lerp } from './rng.js';
+import { clamp, damp, hash32, lerp, makeRng, smoothstep } from './rng.js';
+import { image } from './assets.js';
+import { groundTile, TILE_M } from './ground2d.js';
+import { paintedSkyline } from './storybook2d.js';
+import { LOOK_2D } from './visualStyle.js';
 import { TopDown } from './topdown2d.js';
 
 /** Heights above the lower edge of the scene in metres (the nearer, the lower). */
@@ -96,22 +100,21 @@ export class Renderer2D {
       fn(c);
       c.restore();
     };
+    const style = state.visualStyle;
+    const look = LOOK_2D[style];
     const sprite = (c, kind, x, y, k = 1, lights = false, variant = 0) => {
-      const sp = getSprite(kind, pxm * k, variant);
-      const img = lights ? sp.lights : sp.day;
-      c.drawImage(img, Math.round(x - img.width / 2), Math.round(y - img.height + 0.1 * pxm * k));
+      const { canvas, base: below } = getSprite(kind, pxm * k, { variant, lights, style });
+      c.drawImage(canvas, Math.round(x - canvas.width / 2), Math.round(y - canvas.height + below));
     };
 
     // ---------------------------------------------------------- far away
     const horizon = YY(Y.grass);
-    ctx.fillStyle = night
-      ? vGrad(ctx, 0, horizon, '#0c1838', '#27396b', '#57608f')
-      : rain
-        ? vGrad(ctx, 0, horizon, '#8798a8', '#b9c5ce', '#d3dbe0')
-        : vGrad(ctx, 0, horizon, '#3d9be6', '#8fcdf6', '#e6f5fb');
+    ctx.fillStyle = vGrad(ctx, 0, horizon, ...look.sky[night ? (rain ? 'nightRain' : 'night') : rain ? 'rain' : 'day']);
     ctx.fillRect(0, 0, W, horizon + 2);
-    this._skyThings(ctx, W, horizon, pxm * grow, tripM * dir, dt, this.top * dpr);
-    this._skyline(ctx, W, horizon, pxm * grow, tripM * dir);
+    const painted = style === 'storybook' && Boolean(image(`storybook-skyline-${night ? 'night' : 'day'}`));
+    if (painted) paintedSkyline(ctx, W, horizon, pxm * grow, tripM * dir, state);
+    this._skyThings(ctx, W, horizon, pxm * grow, tripM * dir, dt, this.top * dpr, painted);
+    if (!painted) this._skyline(ctx, W, horizon, pxm * grow, tripM * dir);
 
     // ---------------------------------------------------------- row of houses
     const trip = currentTrip();
@@ -125,39 +128,68 @@ export class Renderer2D {
       if (trip.stops.some((st) => Math.abs(st.at - tripM - rel) < 9)) continue;
       trees.push([TREES[h % 3], X(rel, 0.92), (0.72 + (h % 20) / 100) * (1 + (grow - 1) * 0.6)]);
     }
-    ctx.fillStyle = vGrad(ctx, YY(Y.house + 0.6), YY(Y.farWalk), '#7cbc5a', '#5da34a');
-    ctx.fillRect(0, YY(Y.house + 0.5), W, pxm * 2);
-    for (const h of houses) sprite(ctx, h.kind, X(h.rel, 0.86), YY(Y.house), hs, false, h.variant);
-    for (const [kind, x, k] of trees) sprite(ctx, kind, x, YY(Y.grass + 0.1), k);
-    this._ground(ctx, W, YY, pxm, X, tripM);
-    for (let k = Math.floor((tripM - spanM) / 28); k <= (tripM + spanM) / 28; k++) {
-      sprite(ctx, 'lamp', X(k * 28 + 9 - tripM), YY(Y.farWalk + 0.35), 0.95);
-      const h = hash32('bush', k);
-      if (h % 3) sprite(ctx, h % 3 === 1 ? 'bush' : 'bikes', X(k * 28 + 20 - tripM), YY(Y.farWalk + 0.45), 0.9);
+    // At night everything on the ground is painted on its own layer and darkened, the sky keeps its colours.
+    const c = night ? this.layer.getContext('2d') : ctx;
+    const H = this.canvas.height;
+    const darken = (alpha) => {
+      c.save();
+      c.globalCompositeOperation = 'source-atop';
+      c.fillStyle = look.night.replace(/[\d.]+\)$/, `${alpha})`);
+      c.fillRect(0, 0, W, H);
+      c.restore();
+      ctx.drawImage(this.layer, 0, 0);
+      c.clearRect(0, 0, W, H);
+    };
+    const dark = Number(look.night.match(/([\d.]+)\)$/)[1]);
+    if (night) c.clearRect(0, 0, W, H);
+    const edge = 11 * pxm * grow;
+    const seen = houses.map((h) => ({ ...h, x: X(h.rel, 0.86) })).filter((h) => h.x > -edge && h.x < W + edge);
+    const meadow = YY(Y.house + 0.5);
+    c.fillStyle = (rain ? look.lawnRain : look.lawn)[0];
+    c.fillRect(0, meadow, W, pxm);
+    // The painted houses bring their own paving, so the ground lies behind them.
+    this._ground(c, W, YY, pxm, deep, X, tripM, dir);
+    for (const h of seen) sprite(c, h.kind, h.x, YY(Y.house), hs, false, h.variant);
+    if (night) {
+      darken(dark);
+      ctx.globalAlpha = 0.94;
+      for (const h of seen) sprite(ctx, h.kind, h.x, YY(Y.house), hs, true, h.variant);
+      ctx.globalAlpha = 1;
     }
+    for (const [kind, x, k] of trees) if (x > -edge && x < W + edge) sprite(c, kind, x, YY(Y.grass + 0.1), k);
+    const lamps28 = [];
+    for (let k = Math.floor((tripM - spanM) / 28); k <= (tripM + spanM) / 28; k++) {
+      const x = X(k * 28 + 9 - tripM);
+      if (x > -4 * pxm && x < W + 4 * pxm) lamps28.push(x);
+      const h = hash32('bush', k);
+      if (h % 3) sprite(c, h % 3 === 1 ? 'bush' : 'bikes', X(k * 28 + 20 - tripM), YY(Y.farWalk + 0.45), 0.9);
+    }
+    for (const x of lamps28) sprite(c, 'lamp', x, YY(Y.farWalk + 0.35), 0.95);
 
     if (night) {
-      ctx.fillStyle = 'rgba(8,14,46,.56)';
-      ctx.fillRect(0, 0, W, this.canvas.height);
-      for (const h of houses) sprite(ctx, h.kind, X(h.rel, 0.86), YY(Y.house), hs, true, h.variant);
-      for (let k = Math.floor((tripM - spanM) / 28); k <= (tripM + spanM) / 28; k++) {
-        const x = X(k * 28 + 9 - tripM) + 0.8 * pxm;
-        sprite(ctx, 'lamp', X(k * 28 + 9 - tripM), YY(Y.farWalk + 0.35), 0.95, true);
-        glow(ctx, x, YY(Y.farWalk + 0.35) - 5.85 * pxm, pxm * 1.6, '255,236,170', 0.85);
+      darken(dark);
+      for (const lx of lamps28) {
+        const x = lx + 0.8 * pxm;
+        sprite(ctx, 'lamp', lx, YY(Y.farWalk + 0.35), 0.95, true);
+        glow(ctx, x, YY(Y.farWalk + 0.35) - 5.85 * pxm, pxm * 1.6, look.lamp, 0.85);
         ctx.save();
         ctx.translate(x, YY(Y.far));
         ctx.scale(1, 0.24 * deep);
-        glow(ctx, 0, 0, pxm * 6.5, '255,226,150', 0.5);
+        glow(ctx, 0, 0, pxm * 6.5, look.lamp, 0.5);
         ctx.restore();
       }
     }
 
     // ---------------------------------------------------------- near objects
-    const c = night ? this.layer.getContext('2d') : ctx;
-    if (night) c.clearRect(0, 0, W, this.canvas.height);
-
-    // The far cycle path, then the oncoming lane
-    for (const cy of cyclists) if (cy.dir < 0) at(c, X(cy.rel), YY(Y.farKerb + 0.2), 0.92, (g) => drawCyclist(g, cy, state.time), -dir);
+    // The far cycle path, then the oncoming lane. Behind the bus only the heads would show, as if they were riding
+    // on its roof: there the cyclists fade out.
+    for (const cy of cyclists) {
+      if (cy.dir > 0) continue;
+      const beside = Math.max(cy.rel - FRONT_M, FRONT_M - spec.len - cy.rel);
+      c.globalAlpha = smoothstep(0.6, 2.6, beside);
+      if (c.globalAlpha > 0) at(c, X(cy.rel), YY(Y.farKerb + 0.2), 0.92, (g) => drawCyclist(g, cy, state.time), -dir);
+    }
+    c.globalAlpha = 1;
     this._crossing(c, X, YY, pxm, s, dir, trip, tripM, 'far');
     for (const v of trafficVehicles) {
       const x = X(v.rel);
@@ -176,9 +208,10 @@ export class Renderer2D {
       doorAnim: state.doorAnim, kneel: state.kneel, pitch, bounce, aboard: state.aboard,
       light: state.light || night, night, braking: state.brake || state.speedMs === 0,
       blink: blinkers(), rain: state.rain, wiper: state.wiperAngle, honk: state.honkFlash,
-      wheel: state.odoM / 0.5, noDriver: ['out', 'break', 'return'].includes(state.turnaround.phase)
+      style, wheel: state.odoM / 0.5, noDriver: ['out', 'break', 'return'].includes(state.turnaround.phase)
     };
     at(c, frontX, YY(Y.bus), 1, (g) => drawBus(g, busOpts));
+    if (rain && style === 'realistic') this._mirror(c, frontX, dir, spec.len * pxm, YY(Y.bus) + 0.08 * pxm, YY(Y.road) - YY(Y.bus), pxm);
 
     // Kerb side: people, stop furniture, near cycle path
     this._crossing(c, X, YY, pxm, s, dir, trip, tripM, 'near');
@@ -191,12 +224,7 @@ export class Renderer2D {
     if (breakActive()) this._break(c, X, YY, at, dir);
 
     if (night) {
-      c.save();
-      c.globalCompositeOperation = 'source-atop';
-      c.fillStyle = 'rgba(8,14,46,.4)';
-      c.fillRect(0, 0, W, this.canvas.height);
-      c.restore();
-      ctx.drawImage(this.layer, 0, 0);
+      darken(dark * 0.62);
       ctx.globalCompositeOperation = 'lighter';
       for (const v of trafficVehicles) {
         const x = X(v.rel);
@@ -205,6 +233,23 @@ export class Renderer2D {
       ctx.globalCompositeOperation = 'source-over';
     }
     if (state.light || night) at(ctx, frontX, YY(Y.bus), 1, (g) => drawHeadlights(g, night));
+  }
+
+  /** Wet asphalt: the lower part of the bus appears once more, upside down and faint. */
+  _mirror(c, frontX, dir, len, y, depth, pxm) {
+    const x = Math.max(0, Math.round(dir > 0 ? frontX - len : frontX));
+    const w = Math.min(this.canvas.width - x, Math.round(len));
+    const h = Math.round(1.25 * pxm);
+    if (w < 2 || depth < 2) return;
+    c.save();
+    c.beginPath();
+    c.rect(x, y, w, depth);
+    c.clip();
+    c.globalAlpha = 0.3;
+    c.translate(0, y);
+    c.scale(1, -depth / h);
+    c.drawImage(c.canvas, x, Math.round(y - h), w, h, x, -h, w, h);
+    c.restore();
   }
 
   /** Metres in front of the bus centre that have to be visible right now: a red light or the driver's break. */
@@ -245,15 +290,16 @@ export class Renderer2D {
   }
 
   /** `top` = lower edge of the display: sun, moon and clouds stay visible below it. */
-  _skyThings(ctx, W, horizon, pxm, travelled, dt, top) {
+  _skyThings(ctx, W, horizon, pxm, travelled, dt, top, painted) {
     const { night, rain } = state;
     const sky = (p) => (top > horizon * 0.3 ? horizon * p : top + (horizon - top) * p * 0.8);
-    if (night) {
+    const real = state.visualStyle === 'realistic';
+    if (night && !rain) {
       ctx.fillStyle = '#ffffff';
-      for (let i = 0; i < 70; i++) {
+      for (let i = 0; i < (painted ? 24 : 70); i++) {
         const h = hash32('star', i);
         ctx.globalAlpha = 0.35 + 0.55 * Math.abs(Math.sin(state.time * 0.8 + i));
-        ctx.fillRect((h % 1000) / 1000 * W, ((h >>> 10) % 1000) / 1000 * horizon * 0.7, 2.2, 2.2);
+        ctx.fillRect((h % 1000) / 1000 * W, ((h >>> 10) % 1000) / 1000 * horizon * (painted ? 0.35 : 0.7), 2.2, 2.2);
       }
       ctx.globalAlpha = 1;
       const mx = W * 0.8;
@@ -266,6 +312,7 @@ export class Renderer2D {
       glow(ctx, W * 0.8, sky(0.22), pxm * 5, '255,244,190', 0.95);
       circle(ctx, W * 0.8, sky(0.22), pxm * 0.95, '#fff6cf');
     }
+    if (painted && !rain) return; // the painting has its own clouds
     this.cloudDrift = (this.cloudDrift || 0) + dt * 0.35;
     const gap = 13 * pxm;
     const off = (((this.cloudDrift + travelled * 0.05) * pxm) % (gap * 5) + gap * 5) % (gap * 5);
@@ -275,6 +322,13 @@ export class Renderer2D {
       if (x < -gap || x > W + gap) continue;
       const y = sky([0.3, 0.14, 0.42, 0.2, 0.36][k]);
       const r = pxm * [1.1, 1.5, 0.85, 1.25, 1][k];
+      if (real) {
+        const cloud = softCloud(k, r);
+        ctx.globalAlpha = night ? 0.16 : rain ? 0.55 : 0.95;
+        ctx.drawImage(cloud, x - cloud.width / 2, y - cloud.height * 0.6);
+        ctx.globalAlpha = 1;
+        continue;
+      }
       ctx.fillStyle = night ? 'rgba(120,135,185,.28)' : rain ? 'rgba(110,125,140,.55)' : 'rgba(255,255,255,.92)';
       ctx.beginPath();
       for (const [dx, dy, q] of [[-1.5, 0.1, 0.62], [-0.75, -0.3, 0.86], [0.2, -0.5, 1], [1.05, -0.2, 0.8], [1.75, 0.12, 0.55]]) {
@@ -285,92 +339,26 @@ export class Renderer2D {
     }
   }
 
-  /** Münster's towers on the horizon: Lamberti, the cathedral, Überwasser. */
+  /** Münster's towers on the horizon: Lamberti, the cathedral, Überwasser. In front of them woods in the haze. */
   _skyline(ctx, W, horizon, pxm, travelled) {
-    const { night, rain } = state;
-    const far = night ? '#2c3a66' : rain ? '#a9b7c0' : '#a5cbe0';
-    const mid = night ? '#22345a' : rain ? '#8fa58f' : '#8cc08a';
-    const tile = 46 * pxm;
-    const o1 = ((travelled * 0.07 * pxm) % tile + tile) % tile;
-    ctx.fillStyle = far;
-    for (let x = -o1; x < W + tile; x += tile) {
-      const P = (list) => {
-        ctx.beginPath();
-        list.forEach(([a, b], i) => (i ? ctx.lineTo(x + a * pxm, horizon - b * pxm) : ctx.moveTo(x + a * pxm, horizon - b * pxm)));
-        ctx.fill();
-      };
-      P([[4, 0], [4, 5.6], [4.6, 6], [5.1, 9.6], [5.6, 6], [6.2, 5.6], [6.2, 3], [11, 3], [11, 0]]);
-      P([[17, 0], [17, 5.2], [18, 6.4], [19, 5.2], [19, 3], [21, 3], [21, 5.2], [22, 6.4], [23, 5.2], [23, 2.8], [28, 2.8], [28, 0]]);
-      P([[35, 0], [35, 6.2], [37.4, 6.2], [37.4, 2.6], [41.5, 2.6], [41.5, 0]]);
-    }
-    const t2 = 21 * pxm;
-    const o2 = ((travelled * 0.22 * pxm) % t2 + t2) % t2;
-    ctx.fillStyle = mid;
-    for (let x = -o2 - t2; x < W + t2; x += t2) {
-      ctx.beginPath();
-      for (const [dx, r] of [[1, 2.4], [4.5, 3], [8, 2.2], [11, 2.8], [14.5, 2.5], [18, 3.1]]) {
-        ctx.moveTo(x + (dx + r) * pxm, horizon);
-        ctx.arc(x + dx * pxm, horizon, r * pxm, Math.PI, 0);
-      }
-      ctx.fill();
+    const { towers, woods } = skylineTiles(state.visualStyle, state.night, state.rain, pxm);
+    for (const [img, depth] of [[towers, 0.07], [woods, 0.22]]) {
+      const w = img.width;
+      const off = Math.round((((travelled * depth * pxm) % w) + w) % w);
+      for (let x = -off; x < W; x += w) ctx.drawImage(img, x, Math.round(horizon - img.height + 2));
     }
   }
 
-  _ground(ctx, W, YY, pxm, X, tripM) {
-    const { rain } = state;
-    const band = (from, to, color) => {
-      ctx.fillStyle = color;
-      ctx.fillRect(0, YY(to), W, YY(from) - YY(to) + 1);
-    };
-    band(Y.farWalk, Y.grass + 0.05, '#6bb04f');
-    band(Y.farKerb + 0.42, Y.farWalk + 0.1, '#cfd0ca');
-    band(Y.farKerb, Y.farKerb + 0.45, '#b5483b');
-    band(Y.farKerb - 0.12, Y.farKerb, '#e6e6e1');
-    ctx.fillStyle = vGrad(ctx, YY(Y.farKerb), YY(Y.road), rain ? '#66727d' : '#6d737a', rain ? '#46525d' : '#565c63');
-    ctx.fillRect(0, YY(Y.farKerb - 0.12), W, YY(Y.road) - YY(Y.farKerb - 0.12));
-    band(Y.road - 0.15, Y.road, '#edece6');
-    ctx.fillStyle = '#a9a8a1';
-    ctx.fillRect(0, YY(Y.road - 0.15), W, pxm * 0.05);
-    band(Y.bike, Y.kerb, '#c25243');
-    band(-3, Y.bike, '#dbd8cf');
-
-    // Everything with a pattern has to move with the road
-    const loop = (stepM, fn) => {
-      const span = W / pxm;
-      for (let k = Math.floor((tripM - span) / stepM); k <= (tripM + span) / stepM; k++) fn(X(k * stepM - tripM), k);
-    };
-    ctx.fillStyle = '#f4f3ec';
-    loop(6, (x) => ctx.fillRect(x - 1.5 * pxm, YY(Y.centre + 0.05), 3 * pxm, Math.max(2, 0.1 * pxm)));
-    ctx.fillStyle = 'rgba(30,35,45,.13)';
-    loop(17, (x, k) => {
-      ctx.beginPath();
-      ctx.ellipse(x, YY(2.9 + (hash32(k) % 20) / 10), pxm * (0.5 + (k & 1) * 0.4), pxm * 0.12, 0, 0, 7);
-      ctx.fill();
-    });
-    ctx.strokeStyle = 'rgba(70,65,55,.2)';
-    ctx.lineWidth = Math.max(1, pxm * 0.03);
-    ctx.beginPath();
-    loop(1, (x) => {
-      ctx.moveTo(x, YY(Y.bike));
-      ctx.lineTo(x, YY(-3));
-    });
-    ctx.moveTo(0, YY(0.55));
-    ctx.lineTo(W, YY(0.55));
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(90,20,10,.22)';
-    ctx.beginPath();
-    loop(0.5, (x) => {
-      ctx.moveTo(x, YY(Y.kerb));
-      ctx.lineTo(x, YY(Y.bike));
-    });
-    ctx.stroke();
-    if (rain) {
-      ctx.fillStyle = 'rgba(215,232,242,.32)';
-      loop(9, (x, k) => {
-        ctx.beginPath();
-        ctx.ellipse(x, YY(2.4 + (hash32('p', k) % 26) / 10), pxm * (0.9 + (k % 3) * 0.3), pxm * 0.15, 0, 0, 7);
-        ctx.fill();
-      });
+  _ground(ctx, W, YY, pxm, deep, X, tripM, dir) {
+    const { rain, visualStyle: style } = state;
+    const { canvas, top, bottom } = groundTile({ style, rain, pxm, deep, Y, ready: Boolean(image('tex-grass-n')) });
+    const y = Math.round(YY(top));
+    ctx.fillStyle = bottom;
+    ctx.fillRect(0, y + canvas.height - 1, W, this.canvas.height - y);
+    const span = W / pxm;
+    for (let k = Math.floor((tripM - span) / TILE_M); k <= (tripM + span) / TILE_M; k++) {
+      const x = Math.round(X(k * TILE_M - tripM)) - (dir > 0 ? 0 : canvas.width);
+      if (x < W && x + canvas.width > 0) ctx.drawImage(canvas, x, y, canvas.width + 1, canvas.height);
     }
   }
 
@@ -645,4 +633,101 @@ function lamps(g, v) {
   glow(g, half, -84, 60, '255,245,210', 0.9);
   glow(g, -half, -90, 46, '255,50,30', 0.8);
   if (v.isEmergency) glow(g, Math.floor(state.time * 5.5) % 2 ? 60 : 240, -300, 190, '60,140,255', 0.8);
+}
+
+const clouds = new Map();
+/** A soft, shaded cloud for the realistic sky. */
+function softCloud(kind, r) {
+  const key = `${kind}_${Math.round(r)}`;
+  if (clouds.has(key)) return clouds.get(key);
+  if (clouds.size > 20) clouds.clear();
+  const c = makeCanvas(r * 6, r * 3);
+  const g = c.getContext('2d');
+  const rnd = makeRng(kind * 31 + 7);
+  for (const [from, rgb, alpha] of [[0.12, '150,165,185', 0.3], [0, '255,255,255', 0.42]]) {
+    for (let i = 0; i < 46; i++) {
+      const u = rnd() * 2 - 1;
+      const q = r * (0.35 + rnd() * 0.6) * (1 - Math.abs(u) * 0.55);
+      const x = r * 3 + u * r * 2.1;
+      const y = r * (1.9 + from) - rnd() * r * 1.15 * (1 - u * u);
+      const f = g.createRadialGradient(x, y, 0, x, y, q);
+      f.addColorStop(0, `rgba(${rgb},${alpha})`);
+      f.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = f;
+      g.fillRect(x - q, y - q, q * 2, q * 2);
+    }
+  }
+  clouds.set(key, c);
+  return c;
+}
+
+let skyline = null;
+/** Two endless strips: the towers of the city (46 m) and the woods in front of it (42 m), painted once per mood. */
+function skylineTiles(style, night, rain, pxm) {
+  const key = [style, night, rain, pxm.toFixed(1)].join('_');
+  if (skyline?.key === key) return skyline;
+  const real = style === 'realistic';
+  const [far, mid, light] = night
+    ? (real ? ['#22304f', '#131d33', '#1b2741'] : ['#3b4a72', '#2c3c5e', '#3a4b70'])
+    : rain
+      ? (real ? ['#a3aeb6', '#71806f', '#84937f'] : ['#a9b7c0', '#8fa58f', '#a2b69f'])
+      : (real ? ['#a9c4d6', '#6f9270', '#8aab83'] : ['#a5cbe0', '#8cc08a', '#a6d09c']);
+  const towers = makeCanvas(46 * pxm, 10 * pxm);
+  const t = towers.getContext('2d');
+  t.fillStyle = far;
+  const P = (list) => {
+    t.beginPath();
+    list.forEach(([a, b], i) => t[i ? 'lineTo' : 'moveTo'](a * pxm, towers.height - b * pxm));
+    t.fill();
+  };
+  P([[4, 0], [4, 5.6], [4.6, 6], [5.1, 9.6], [5.6, 6], [6.2, 5.6], [6.2, 3], [11, 3], [11, 0]]);
+  P([[17, 0], [17, 5.2], [18, 6.4], [19, 5.2], [19, 3], [21, 3], [21, 5.2], [22, 6.4], [23, 5.2], [23, 2.8], [28, 2.8], [28, 0]]);
+  P([[35, 0], [35, 6.2], [37.4, 6.2], [37.4, 2.6], [41.5, 2.6], [41.5, 0]]);
+  if (real) {
+    // The haze is thickest at the foot of the towers
+    t.globalCompositeOperation = 'destination-out';
+    t.fillStyle = vGrad(t, 0, towers.height, 'rgba(0,0,0,.05)', 'rgba(0,0,0,.55)');
+    t.fillRect(0, 0, towers.width, towers.height);
+  }
+  const woods = makeCanvas(42 * pxm, 3.6 * pxm);
+  const g = woods.getContext('2d');
+  const rnd = makeRng(23);
+  const ball = (x, y, r, colour) => {
+    for (const q of [x, x - woods.width, x + woods.width]) circle(g, q, y, r, colour);
+  };
+  for (const [dx, r] of [[1, 2.4], [4.5, 3], [8, 2.2], [11, 2.8], [14.5, 2.5], [18, 3.1], [22, 2.5], [25.5, 2.9], [29, 2.3], [32, 3], [36, 2.6], [39.5, 2.9]]) {
+    ball(dx * pxm, woods.height, r * pxm, mid);
+    for (let i = 0; i < 150; i++) {
+      const a = Math.PI + rnd() * Math.PI;
+      const d = Math.sqrt(rnd()) * r * 1.03;
+      const sunny = -Math.sin(a) * d / r + rnd() * 0.7 > 1.05;
+      ball((dx + Math.cos(a) * d) * pxm, woods.height + Math.sin(a) * d * pxm, (0.09 + rnd() * 0.16) * pxm, sunny ? light : mid);
+    }
+  }
+  // Roofs of the next street between the trees
+  const [wall, roof] = night ? ['#1d2538', '#161c2c'] : rain ? ['#8b8480', '#6d625e'] : ['#b29a8a', '#94685a'];
+  for (const [dx, w, h] of [[2.8, 4.2, 1.5], [12.4, 3.6, 1.7], [20.3, 4.4, 1.4], [30.4, 3.8, 1.6]]) {
+    const x0 = dx * pxm;
+    const y0 = woods.height;
+    g.fillStyle = wall;
+    g.fillRect(x0, y0 - h * pxm, w * pxm, h * pxm);
+    g.fillStyle = roof;
+    g.beginPath();
+    g.moveTo(x0 - 0.2 * pxm, y0 - h * pxm);
+    g.lineTo(x0 + 0.7 * pxm, y0 - (h + 1.25) * pxm);
+    g.lineTo(x0 + (w - 0.7) * pxm, y0 - (h + 1.25) * pxm);
+    g.lineTo(x0 + (w + 0.2) * pxm, y0 - h * pxm);
+    g.fill();
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = night ? (i % 2 ? '#e3b768' : '#0d1322') : '#5f6d78';
+      g.fillRect(x0 + (0.4 + (i * (w - 0.5)) / 4) * pxm, y0 - (h - 0.35) * pxm, 0.42 * pxm, 0.6 * pxm);
+    }
+  }
+  if (real && !night) {
+    g.globalCompositeOperation = 'source-atop'; // haze
+    g.fillStyle = rain ? 'rgba(170,180,186,.42)' : 'rgba(196,216,226,.34)';
+    g.fillRect(0, 0, woods.width, woods.height);
+  }
+  skyline = { key, towers, woods };
+  return skyline;
 }

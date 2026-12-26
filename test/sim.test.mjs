@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ROUTES } from '../src/routes.js';
 import { state, currentTrip } from '../src/state.js';
 import { getTrip, sampleTrack, tripToS, CROSSING_GAP_M } from '../src/track.js';
-import { getHint, getWaiting, onSimEvent, pressDoors, resetTrip, setBrake, setGas, startTurnaround, step } from '../src/sim.js';
+import { advanceBreak, getHint, getWaiting, onSimEvent, pressDoors, resetTrip, setBrake, setGas, startTurnaround, step } from '../src/sim.js';
 import { resetTraffic, trafficVehicles, updateTraffic, VEHICLE_LENGTH } from '../src/traffic.js';
 
 const DT = 1 / 60;
@@ -219,4 +219,96 @@ test('oncoming vehicles never drive through each other', () => {
     }
   }
   assert.ok(worst > 0, `closest gap ${worst.toFixed(2)} m`);
+});
+
+for (const id of ['16', '17', '8']) {
+  test(`line ${id}: "next stop" is never announced between red and green, and the stop request comes later`, () => {
+    start({ route: ROUTES.findIndex((r) => r.id === id), track: 'real' });
+    const log = [];
+    let t = 0;
+    let from = 0;
+    while (seen('turned') < 1) {
+      const hint = getHint();
+      if (hint === 'doors') pressDoors();
+      setGas(hint !== 'wait' && hint !== 'doors' && !state.doorsOpen);
+      step(DT);
+      t += DT;
+      for (; from < events.length; from++) log.push({ t, type: events[from].type, stop: events[from].data?.name });
+      assert.ok(t < 3600, 'reaches the last stop');
+    }
+    let red = false;
+    let announced = null;
+    for (const e of log) {
+      if (e.type === 'lightRed') red = true;
+      if (e.type === 'lightGreen') red = false;
+      if (e.type === 'announce') {
+        assert.equal(red, false, `"${e.stop}" announced while people cross`);
+        announced = e;
+      }
+      if (e.type === 'stopRequest') assert.ok(e.t - announced.t >= 1.5);
+      if (e.type === 'arrived') assert.equal(announced.stop, e.stop, 'every stop was announced before');
+    }
+    assert.equal(log.filter((e) => e.type === 'announce').length, log.filter((e) => e.type === 'arrived').length);
+  });
+}
+
+test('hammering on the door button opens and closes once per movement', () => {
+  start();
+  for (let i = 0; i < 40; i++) {
+    pressDoors();
+    run(0.05);
+  }
+  assert.equal(seen('doorsOpen'), 1);
+  assert.equal(seen('doorsClose'), 0);
+  runUntil(() => state.served && !state.doorsOpen && state.doorAnim < 0.01);
+  events = [];
+  for (let i = 0; i < 10; i++) {
+    pressDoors();
+    run(0.02); // also right after the first press, before the doors have visibly moved
+  }
+  assert.equal(seen('doorsOpen'), 1);
+  assert.equal(seen('doorsClose'), 0);
+});
+
+test('tapping through the break ends in the same state as watching it', () => {
+  const after = (tap) => {
+    start();
+    state.released = true;
+    setGas(true);
+    run(5);
+    startTurnaround();
+    let taps = 0;
+    let t = 0;
+    while (state.turnaround.phase !== 'none') {
+      step(DT);
+      t += DT;
+      if (tap && advanceBreak()) taps++;
+      assert.ok(t < 60);
+    }
+    assert.equal(advanceBreak(), false, 'nothing to skip any more');
+    assert.equal(seen('turned'), 1);
+    return { taps, t, tripM: state.tripM, reversed: state.reversed, doors: state.doorsOpen, phases: events.filter((e) => e.type === 'break').map((e) => e.data.phase) };
+  };
+  const watched = after(false);
+  const tapped = after(true);
+  assert.equal(tapped.taps, 3);
+  assert.ok(tapped.t < watched.t - 4);
+  for (const key of ['tripM', 'reversed', 'doors', 'phases']) assert.deepEqual(tapped[key], watched[key], key);
+});
+
+test('turning round anywhere: the next stop is the one the bus has just passed', () => {
+  for (const seconds of [2, 9, 21, 40]) {
+    start();
+    setGas(true);
+    for (let i = 0; i < seconds / DT; i++) {
+      if (state.halted && !state.released) state.released = true;
+      setGas(true);
+      step(DT);
+    }
+    startTurnaround();
+    runUntil(() => state.turnaround.phase === 'out');
+    const passed = currentTrip().stops.filter((s) => s.at <= state.tripM + 0.5).at(-1).name;
+    runUntil(() => state.turnaround.phase === 'none');
+    assert.equal(currentTrip().stops[state.nextIdx].name, passed, `after ${seconds} s`);
+  }
 });

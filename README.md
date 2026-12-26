@@ -22,22 +22,19 @@ Das Spiel lädt nichts aus dem Internet nach.
 Eine Hand zeigt immer, was als Nächstes dran ist. Lesen ist nicht nötig, und verlieren kann man nicht.
 
 ## Was es alles gibt
+- **Zwei Bilderwelten**, jederzeit mit einem Tipp umschaltbar, im Depot und während der Fahrt: **Bilderbuch** (gemalte Häuser und Himmel, Tuschelinien) und **echt** (Ziegel, Asphalt, glänzender Lack). Der Knopf zeigt immer das Bild der Welt, in die er führt.
 - **2D und 3D**, jederzeit umschaltbar. Bus, Linie, Position und Fahrgäste bleiben erhalten.
 - **3D-Kameras:** von hinten, von der Seite und vom Fahrersitz (dort auch mit Blick nach rechts zur Tür).
 - **Strecke:** gerade oder als echte Strecke mit Kurven und Stadtplan.
 - **Busse:** E-Bus, Gelenkbus und Solo-Bus, dazu **Waschstraße** und **Ladestation**.
 - **Räder-Werkstatt:** 6 Reifen und 8 Felgen zum Aussuchen. Im Depot auf den Rad-Knopf oder direkt auf ein Rad des Busses tippen.
-- **Cockpit:** Gas, Bremse, Türen, Lenkrad, Hupe, Blinker, Licht, Abend, Regen mit Scheibenwischer, Ansagen, Wenden mit Pause.
+- **Cockpit:** Gas, Bremse, Türen, Lenkrad, Hupe, Blinker, Licht, Abend, Regen mit Scheibenwischer, Ansagen, Wenden mit Pause (ein Tipp ins Bild blättert die Pause weiter).
 - **Unterwegs:** Zebrastreifen mit Ampel und Enten, Radfahrer, Polizei, Feuerwehr, Rettungswagen, Müllauto.
 
 ## Für Eltern
-Das **Zahnrad etwa eine Sekunde gedrückt halten**. Dort gibt es Haltehilfe, langsames Fahren (30 statt 50 km/h), Stimme, Geräusche, echte Strecke, Vollbild und das Zurücksetzen der Sterne.
+Haus-Knopf und Wenden-Knopf wollen zweimal gedrückt werden, damit die Fahrt nicht aus Versehen endet.
+Das **Zahnrad etwa eine Sekunde gedrückt halten**. Dort gibt es Haltehilfe, langsames Fahren (30 statt 50 km/h), Stimme, Geräusche, Bilderbuch-Stil, echte Strecke, Vollbild und das Zurücksetzen der Sterne.
 Sterne und Einstellungen werden nur auf dem Gerät gespeichert.
-
-## Eigene 3D-Busse aus Blender
-1. `blender/build_muenster_bus.py` in Blender im Tab **Scripting** öffnen und ausführen (oder: `blender --background --python blender/build_muenster_bus.py`).
-2. Das Skript exportiert `public/models/bus-ebus.glb`.
-3. Auch `bus-gelenk.glb` und `bus-solo.glb` sind möglich. Die 3D-Ansicht lädt sie automatisch und passt die Länge an.
 
 ## Für Entwickler
 ```bash
@@ -51,3 +48,34 @@ npm run build   # statische Version in dist/ (z. B. für Vercel)
 - `src/framing.js`: Kamera-Abstand, damit der Bus auf jedem Bildschirm ganz zu sehen ist
 - `src/wheels.js`, `wheels3d.js`: Reifen und Felgen
 - `src/main.js`: Knöpfe, Anzeigen, Ton und Spielablauf
+- `src/visualStyle.js`: alle Farben und Lichtwerte der beiden Bilderwelten
+- `src/assets.js`: lädt die gemalten Bilder; solange eins fehlt, wird eine gezeichnete Fassung gezeigt
+- `src/voiceLines.js`: was wann gesagt wird; `voiceQueue.js`: Reihenfolge, damit nie zwei Sätze gleichzeitig laufen
+
+### Stimme
+Alle Sätze sind fertige Aufnahmen in `public/audio/voice/`. Die Stimme des Geräts wird nie benutzt.
+Neue Haltestelle oder neuer Satz: in `scripts/synthesize_voices.py` ergänzen, dann
+
+```bash
+pip install edge-tts
+python scripts/synthesize_voices.py --only-missing   # vorhandene Aufnahmen bleiben unverändert
+npm test                                             # prüft, ob jeder Satz seine Aufnahme hat
+```
+
+Das braucht einmalig Internet, das Spiel selbst nicht.
+
+### Bilder
+Die Originale liegen in `art/source/`. `scripts/process_assets.py` macht daraus alles in `public/assets/` und `src/wimmelData.js`: Ränder nahtlos, Häuser freigestellt, erleuchtete Fenster für den Abend, kleine WebP-Dateien.
+
+```bash
+pip install pillow numpy
+python scripts/process_assets.py
+```
+
+`art/`, `blender/`, `scripts/` und `test/` gehören nicht zum fertigen Spiel und werden von `npm run build` nicht mitkopiert. In `blender/legacy/` liegen die früheren Blender-Busse, das Spiel benutzt sie nicht mehr.
+
+## Quellen
+- 3D: [three.js](https://threejs.org) (MIT-Lizenz, liegt dem Spiel bei)
+- Stimme: mit `edge-tts` erzeugte Aufnahmen (Microsoft-Stimme). Vor einer Veröffentlichung die Nutzungsbedingungen prüfen.
+- Gemalte Bilder in `art/source/`: mit einem KI-Bildgenerator erstellt
+- Privates Projekt, keine Verbindung zu den Stadtwerken Münster
