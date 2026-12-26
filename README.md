@@ -22,7 +22,8 @@ Das Spiel lädt nichts aus dem Internet nach.
 Eine Hand zeigt immer, was als Nächstes dran ist. Lesen ist nicht nötig, und verlieren kann man nicht.
 
 ## Was es alles gibt
-- **Zwei Bilderwelten**, jederzeit mit einem Tipp umschaltbar, im Depot und während der Fahrt: **Bilderbuch** (gemalte Häuser und Himmel, Tuschelinien) und **echt** (Ziegel, Asphalt, glänzender Lack). Der Knopf zeigt immer das Bild der Welt, in die er führt.
+- **Drei Bilderwelten**, jederzeit mit einem Tipp umschaltbar, im Depot und während der Fahrt: **Bilderbuch** (gemalte Häuser und Himmel, Tuschelinien), **echt** (Ziegel, Asphalt, glänzender Lack) und **Schneewelt**. Der Knopf zeigt immer das Bild der Welt, in die er führt.
+- **Schneewelt:** verschneite Dächer, Bäume und Straßen, Schneemänner, Tannen und Lichterketten, die abends leuchten, Leute mit Mütze und Schal, und statt des Müllautos kommt der **Schneepflug**. Aus dem Regenknopf wird ein Schneeflocken-Knopf.
 - **2D und 3D**, jederzeit umschaltbar. Bus, Linie, Position und Fahrgäste bleiben erhalten.
 - **3D-Kameras:** von hinten, von der Seite und vom Fahrersitz (dort auch mit Blick nach rechts zur Tür).
 - **Strecke:** gerade oder als echte Strecke mit Kurven und Stadtplan.
@@ -33,7 +34,7 @@ Eine Hand zeigt immer, was als Nächstes dran ist. Lesen ist nicht nötig, und v
 
 ## Für Eltern
 Haus-Knopf und Wenden-Knopf wollen zweimal gedrückt werden, damit die Fahrt nicht aus Versehen endet.
-Das **Zahnrad etwa eine Sekunde gedrückt halten**. Dort gibt es Haltehilfe, langsames Fahren (30 statt 50 km/h), Stimme, Geräusche, Bilderbuch-Stil, echte Strecke, Vollbild und das Zurücksetzen der Sterne.
+Das **Zahnrad etwa eine Sekunde gedrückt halten**. Dort gibt es Haltehilfe, langsames Fahren (30 statt 50 km/h), Stimme, Geräusche, Bilderbuch-Stil, Schneewelt, echte Strecke, Vollbild und das Zurücksetzen der Sterne.
 Sterne und Einstellungen werden nur auf dem Gerät gespeichert.
 
 ## Für Entwickler
@@ -48,7 +49,8 @@ npm run build   # statische Version in dist/ (z. B. für Vercel)
 - `src/framing.js`: Kamera-Abstand, damit der Bus auf jedem Bildschirm ganz zu sehen ist
 - `src/wheels.js`, `wheels3d.js`: Reifen und Felgen
 - `src/main.js`: Knöpfe, Anzeigen, Ton und Spielablauf
-- `src/visualStyle.js`: alle Farben und Lichtwerte der beiden Bilderwelten
+- `src/visualStyle.js`: alle Farben und Lichtwerte der drei Bilderwelten
+- `src/materials3d.js`, `winter3d.js`: Schnee auf den 3D-Flächen; Schneemänner, Tannen, Lichterketten und Schneewälle
 - `src/assets.js`: lädt die gemalten Bilder; solange eins fehlt, wird eine gezeichnete Fassung gezeigt
 - `src/voiceLines.js`: was wann gesagt wird; `voiceQueue.js`: Reihenfolge, damit nie zwei Sätze gleichzeitig laufen
 
@@ -79,6 +81,7 @@ Die Originale liegen in `art/source/`. `scripts/process_assets.py` macht daraus 
 ```bash
 pip install pillow numpy
 python scripts/process_assets.py
+python scripts/winter_assets.py   # danach: legt Schnee auf die Bilderbuch-Bilder (snow-*.webp)
 ```
 
 `art/`, `blender/`, `scripts/` und `test/` gehören nicht zum fertigen Spiel und werden von `npm run build` nicht mitkopiert. In `blender/legacy/` liegen die früheren Blender-Busse, das Spiel benutzt sie nicht mehr.

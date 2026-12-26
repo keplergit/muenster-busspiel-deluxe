@@ -6,7 +6,7 @@ import { drawHead } from './people2d.js';
 import { DRIVER } from './people.js';
 import { drawBusWheel } from './wheels.js';
 import { LOOK_2D } from './visualStyle.js';
-import { circle, fillRR, FONT, glow, makeCanvas, rr, shade, vGrad } from './draw2d.js';
+import { circle, fillRR, FONT, glow, makeCanvas, rr, shade, snowCap, vGrad } from './draw2d.js';
 
 const TOP = -BODY.roof * 100;
 const SKIRT = -BODY.skirt * 100;
@@ -182,7 +182,7 @@ function shell(o, spec, ppcm) {
   g.fillText(o.dest, -80 + numW, 1, 168 - numW);
   g.restore();
 
-  if (o.style === 'storybook') {
+  if (!real) {
     // Pen lines round body, windows and doors
     g.strokeStyle = LOOK_2D.storybook.ink;
     g.lineJoin = 'round';
@@ -250,6 +250,17 @@ export function drawBus(ctx, o) {
   } else {
     fillRR(ctx, -len + 330, TOP - 24, 210, 32, 12, shade(livery.roof, -0.1));
     fillRR(ctx, -430, TOP - 22, 170, 30, 12, shade(livery.roof, -0.1));
+  }
+
+  if (o.snow) {
+    if (electric) {
+      snowCap(ctx, -len + 92, -312, TOP - 31, 15);
+      snowCap(ctx, -290, -16, TOP + 3, 12);
+    } else {
+      snowCap(ctx, -len + 8, -16, TOP + 4, 15);
+      snowCap(ctx, -len + 334, -len + 536, TOP - 22, 12);
+      snowCap(ctx, -428, -262, TOP - 20, 12);
+    }
   }
 
   // Inside of the bus

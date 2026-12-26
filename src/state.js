@@ -8,7 +8,7 @@ export const state = {
   cam3d: 'chase', // 'chase' | 'side' | 'cockpit'
   lookRight: false,
 
-  visualStyle: 'storybook', // 'storybook' | 'realistic', see visualStyle.js
+  visualStyle: 'storybook', // 'storybook' | 'realistic' | 'snow', see visualStyle.js
 
   // Choices made in the depot
   trackMode: 'straight', // 'straight' | 'real'

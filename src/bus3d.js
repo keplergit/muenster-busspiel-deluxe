@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { BODY, busSpec, FRONT_M } from './busSpec.js';
 import { liveryById, paintBusLabel, paintBusSide } from './liveries.js';
-import { DRIVER } from './people.js';
+import { DRIVER, dressFor } from './people.js';
 import { passengerMat, seatedGeometry } from './people3d.js';
 import { disposeGroup, Kit, mix, rgb, roundedSlab, selfLit } from './geo3d.js';
 import { ledCanvas, toTexture } from './textures3d.js';
@@ -13,7 +13,8 @@ import { circle, fillRR, FONT, makeCanvas, vGrad } from './draw2d.js';
 import { wheelGeometry, wheelTexture } from './wheels3d.js';
 import { tyreById } from './wheels.js';
 import { clamp } from './rng.js';
-import { LOOK_2D, LOOK_3D } from './visualStyle.js';
+import { patch as extend, snowOn } from './materials3d.js';
+import { isPainted, isWinter, LOOK_2D, LOOK_3D } from './visualStyle.js';
 
 const HW = BODY.half;
 const Y0 = BODY.skirt;
@@ -164,7 +165,7 @@ function sideTexture(spec, livery, facing, electric, style) {
     g.stroke();
   }
   const place = (d) => (facing > 0 ? len - d * 100 : d * 100); // metres behind the front -> place in the picture
-  if (style === 'storybook') {
+  if (isPainted(style)) {
     pen(g, 4.5);
     for (const y of [bottom + 5, (Y1 - YS) * 100, h - 3]) {
       g.beginPath();
@@ -237,7 +238,7 @@ function faceTexture(livery, line, rear, style) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(`MS·SW ${line.num}`, 256, y(0.58) + 16, 124);
-  if (style === 'storybook') {
+  if (isPainted(style)) {
     pen(g, 6);
     for (const q of rear ? [1.42, 0.38] : [1.14, 0.38]) {
       g.beginPath();
@@ -302,13 +303,14 @@ export class Bus3D {
     const electric = type === 'ebus';
     Object.assign(this, { spec, type, dest: '', passengerKey: null, wasNight: null });
 
+    this.winter = isWinter(style);
     this.mats = {
       right: lacquer(style, { map: sideTexture(spec, livery, 1, electric, style) }),
       left: lacquer(style, { map: sideTexture(spec, livery, -1, electric, style) }),
       front: lacquer(style, { map: faceTexture(livery, line, false, style), side: THREE.DoubleSide }),
       rear: lacquer(style, { map: faceTexture(livery, line, true, style) }),
-      roof: lacquer(style, { vertexColors: true }),
-      trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: style === 'storybook' ? 0.9 : 0.5 }),
+      roof: extend(lacquer(style, { vertexColors: true }), snowOn('top', 0.72, 0.95)),
+      trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: isPainted(style) ? 0.9 : 0.5 }),
       inside: selfLit(),
       cab: selfLit(),
       glass: GLASS(),
@@ -644,7 +646,7 @@ export class Bus3D {
     this.steeringBase.add(this.steering);
     this.tilt.add(this.steeringBase);
 
-    this.driver = new THREE.Mesh(seatedGeometry(DRIVER), passengerMat);
+    this.driver = new THREE.Mesh(seatedGeometry(dressFor(DRIVER, this.winter)), passengerMat);
     this.driver.position.set(-0.62, 1.12, -4.34);
     this.tilt.add(this.driver);
 
@@ -691,7 +693,7 @@ export class Bus3D {
     aboard.forEach((p, i) => {
       const seat = this.spec.seats[i];
       if (!seat) return;
-      const m = new THREE.Mesh(seatedGeometry(p), passengerMat);
+      const m = new THREE.Mesh(seatedGeometry(dressFor(p, this.winter)), passengerMat);
       m.position.set(seat.x + (seat.x > 0 ? 0.08 : -0.08), 0.95 + seatLift(this.spec, seat.d), zOf(seat.d) + 0.04);
       (this.rear && seat.d > this.spec.joint[1] ? this.passengersRear : this.passengers).add(m);
     });

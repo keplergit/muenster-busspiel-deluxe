@@ -7,10 +7,13 @@ import { WIMMEL } from './wimmelData.js';
 const DIR = 'public/assets/';
 const file = (name) => `${DIR}${name}.webp`;
 const wimmel = Object.keys(WIMMEL).flatMap((n) => [`wimmel-${n}`, ...(WIMMEL[n].lit ? [`wimmel-${n}-lit`] : [])]);
+/** The same houses under snow. Their windows are at the same places, so the lit panes of the summer pictures fit. */
+const snowy = Object.keys(WIMMEL).map((n) => `snow-${n}`);
 
 export const FILES = Object.fromEntries([
   'storybook-depot', 'storybook-skyline-day', 'storybook-skyline-night', 'storybook-sky3d',
-  'tex-brick', 'tex-roof', 'tex-grass', 'tex-brick-n', 'tex-roof-n', 'tex-grass-n', ...wimmel
+  'tex-brick', 'tex-roof', 'tex-grass', 'tex-brick-n', 'tex-roof-n', 'tex-grass-n', ...wimmel,
+  'snow-depot', 'snow-skyline-day', 'snow-skyline-night', 'snow-sky3d', ...snowy
 ].map((name) => [name, file(name)]));
 
 /** What each view needs, most visible first. */
@@ -24,6 +27,11 @@ export const NEEDED = {
     depot: ['tex-brick-n'],
     '2d': ['tex-brick-n', 'tex-roof-n', 'tex-grass-n'],
     '3d': ['tex-grass', 'tex-brick-n', 'tex-roof-n']
+  },
+  snow: {
+    depot: ['snow-depot'],
+    '2d': ['snow-skyline-day', 'snow-skyline-night', ...snowy, ...wimmel.filter((n) => n.endsWith('-lit'))],
+    '3d': ['snow-sky3d']
   }
 };
 

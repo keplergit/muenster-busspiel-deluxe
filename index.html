@@ -38,10 +38,11 @@
     <section class="screen depot active" id="depot">
       <div class="depot-stage">
         <canvas id="depotCanvas"></canvas>
-        <!-- Two pictures: like in a picture book or like in real life -->
+        <!-- Three worlds: a picture book, real life, winter -->
         <div class="style-switch" id="styleSwitch" role="group" aria-label="Aussehen">
           <button data-style="storybook" aria-label="Bilderbuch"><i data-icon="storybook"></i></button>
           <button data-style="realistic" aria-label="Echt"><i data-icon="realistic"></i></button>
+          <button data-style="snow" aria-label="Schneewelt"><i data-icon="snow"></i></button>
         </div>
         <div class="depot-toys">
           <button class="round-btn" id="btnWash" aria-label="Waschstraße"><i data-icon="wash"></i></button>
@@ -111,7 +112,7 @@
       <div class="hud-info">
         <span class="chip"><i data-icon="people"></i><b id="paxNum">0</b></span>
         <span class="chip" id="batteryChip"><i data-icon="charge"></i><b id="batteryNum">92</b></span>
-        <button class="round-btn small" id="btnStyle" aria-label="Aussehen wechseln: Bilderbuch oder echt"><i></i></button>
+        <button class="round-btn small" id="btnStyle" aria-label="Welt wechseln: Bilderbuch, echt oder Schnee"><i></i></button>
       </div>
       <canvas id="minimap" class="minimap hidden" width="300" height="300"></canvas>
       <button class="round-btn look-right hidden" id="btnLook" aria-label="Nach rechts zur Tür gucken"><i data-icon="eye"></i></button>
@@ -175,6 +176,7 @@
           <button class="setting" data-set="voice"><i data-icon="voice"></i><div><strong>Stimme</strong><small>Ansagen und Hinweise vorlesen.</small></div><u></u></button>
           <button class="setting" data-set="sound"><i data-icon="speaker"></i><div><strong>Geräusche</strong><small>Motor, Hupe und Regen.</small></div><u></u></button>
           <button class="setting" data-set="storybook"><i data-icon="storybook"></i><div><strong>Bilderbuch-Stil</strong><small>Gemalte Welt. Ausgeschaltet sieht alles echter aus.</small></div><u></u></button>
+          <button class="setting" data-set="snow"><i data-icon="snow"></i><div><strong>Schneewelt</strong><small>Das Bilderbuch im Winter. Der Regenknopf lässt es dann schneien.</small></div><u></u></button>
           <button class="setting" data-set="real"><i data-icon="curves"></i><div><strong>Echte Strecke</strong><small>Mit Kurven und Stadtplan. Die Fahrt beginnt neu.</small></div><u></u></button>
           <button class="setting" data-set="fullscreen"><i data-icon="screen"></i><div><strong>Vollbild</strong><small>Weniger versehentliches Verlassen.</small></div><u></u></button>
         </div>

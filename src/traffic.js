@@ -5,11 +5,12 @@
 import { clamp, damp } from './rng.js';
 import { CROSSING_GAP_M } from './track.js';
 import { currentTrip, state } from './state.js';
+import { isWinter } from './visualStyle.js';
 
 const CAR_COLORS = ['#c81e2b', '#1d4ed8', '#9ca3af', '#15803d', '#eab308', '#f1f5f9', '#1f2937', '#0e7490'];
 const NORMAL_POOL = ['car', 'car', 'truck', 'car', 'bus', 'car', 'garbage', 'car'];
 const EMERGENCY_CYCLE = ['fire', 'ambulance', 'police'];
-export const VEHICLE_LENGTH = { car: 4.4, truck: 8.2, bus: 12, garbage: 8.4, fire: 8.4, ambulance: 6.6, police: 5.2 };
+export const VEHICLE_LENGTH = { car: 4.4, truck: 8.2, bus: 12, garbage: 8.4, plough: 8.8, fire: 8.4, ambulance: 6.6, police: 5.2 };
 const SPAWN_AT = 185;
 const REMOVE_AT = -70;
 
@@ -37,7 +38,7 @@ resetTraffic();
 function spawn(type) {
   const id = nextId++;
   const isEmergency = EMERGENCY_CYCLE.includes(type);
-  const cruise = isEmergency ? 17 : type === 'truck' || type === 'garbage' ? 9.5 : 11.5;
+  const cruise = isEmergency ? 17 : ['truck', 'garbage', 'plough'].includes(type) ? 9.5 : 11.5;
   trafficVehicles.push({
     id,
     type,
@@ -63,7 +64,9 @@ export function updateTraffic(dt, onEmergency) {
     spawn(EMERGENCY_CYCLE[emergencyIndex++ % EMERGENCY_CYCLE.length]);
     emergencyTimer = 58 + Math.random() * 10;
   } else if (normalTimer <= 0 && free && trafficVehicles.length < 6) {
-    spawn(NORMAL_POOL[nextId % NORMAL_POOL.length]);
+    const type = NORMAL_POOL[nextId % NORMAL_POOL.length];
+    // In winter the snowplough comes instead of the dustcart, and the first one very soon
+    spawn(isWinter(state.visualStyle) && (type === 'garbage' || type === 'truck') ? 'plough' : type);
     normalTimer = 4 + Math.random() * 5;
   }
 

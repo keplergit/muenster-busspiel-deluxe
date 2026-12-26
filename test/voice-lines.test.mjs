@@ -68,11 +68,11 @@ test('every fixed sentence has its clip', () => {
   for (const m of ['straight', 'real']) exists(LINES.track(m), m);
   for (const v of ['fire', 'ambulance', 'police']) exists(LINES.siren(v), v);
   for (const on of [true, false]) {
-    for (const k of ['night', 'rain']) exists(LINES.toggle(k, on), k);
+    for (const k of ['night', 'rain', 'snowfall']) exists(LINES.toggle(k, on), k);
     for (const k of ['workshop', 'wash', 'charge']) exists(LINES[k](on), k);
   }
   for (const c of ['home', 'turn']) exists(LINES.confirm(c), c);
-  for (const k of ['continueRide', 'tripDone', 'green', 'missed', 'wantsOff', 'garbage', 'stopFirst', 'peopleWaiting', 'waitBoarding', 'fiveStars', 'gift', 'hello', 'loading3d', 'only2d']) exists(LINES[k](praise), k);
+  for (const k of ['continueRide', 'tripDone', 'green', 'missed', 'wantsOff', 'garbage', 'plough', 'stopFirst', 'peopleWaiting', 'waitBoarding', 'fiveStars', 'gift', 'hello', 'loading3d', 'only2d']) exists(LINES[k](praise), k);
   exists(CORE, 'core');
 });
 

@@ -2,6 +2,7 @@
 import { currentTrip, getRoute, state } from './state.js';
 import { sampleTrack, tripToS } from './track.js';
 import { circle, makeCanvas } from './draw2d.js';
+import { isWinter } from './visualStyle.js';
 
 let base = null;
 let baseFor = '';
@@ -16,17 +17,18 @@ export function renderMinimap(canvas) {
   const { track, stops } = currentTrip();
   const size = canvas.width;
   const [px, py] = project(track, size);
-  if (baseFor !== track.routeId) {
-    baseFor = track.routeId;
+  const winter = isWinter(state.visualStyle);
+  if (baseFor !== track.routeId + winter) {
+    baseFor = track.routeId + winter;
     base = makeCanvas(size, size);
     const g = base.getContext('2d');
-    g.fillStyle = '#cfe6c4';
+    g.fillStyle = winter ? '#eaf1fa' : '#cfe6c4';
     g.fillRect(0, 0, size, size);
     g.lineJoin = 'round';
     g.beginPath();
     track.samples.forEach((s, i) => (i ? g.lineTo(px(s.x), py(s.z)) : g.moveTo(px(s.x), py(s.z))));
     g.closePath();
-    g.strokeStyle = '#ffffff';
+    g.strokeStyle = winter ? '#b9c8dc' : '#ffffff';
     g.lineWidth = 19;
     g.stroke();
     g.strokeStyle = getRoute().color;

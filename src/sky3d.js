@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { cloudCanvas, glowCanvas, horizonCanvas, toTexture } from './textures3d.js';
 import { makeRng } from './rng.js';
 import { onReady } from './assets.js';
-import { LOOK_3D } from './visualStyle.js';
+import { isWinter, LOOK_3D } from './visualStyle.js';
 
 const MOODS = {
   day: { top: '#2f86dd', mid: '#8ecdf5', low: '#dff1f8', fog: '#d3e8f0', hemi: 2.05, hemiSky: '#e6f2ff', hemiGround: '#b3bd97', sun: 2.5, sunColor: '#fff0d2', glow: 1, stars: 0, cloud: '#ffffff', cloudA: 0.95, env: 0.75, horizon: '#ffffff', expo: 1 },
@@ -62,16 +62,15 @@ export class Sky3D {
           }`
       })
     );
-    this.pano = null;
+    this.panos = {}; // style -> painted sky, null while it is loading
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
     this.group.add(this.dome);
 
-    const horizon = toTexture(horizonCanvas(), { aniso: 1 });
-    horizon.wrapS = THREE.RepeatWrapping;
+    this.horizons = {};
     this.horizon = new THREE.Mesh(
       new THREE.CylinderGeometry(560, 560, 74, 40, 1, true),
-      new THREE.MeshBasicMaterial({ map: horizon, transparent: true, side: THREE.BackSide, fog: false, depthWrite: false })
+      new THREE.MeshBasicMaterial({ map: this._horizon(false), transparent: true, side: THREE.BackSide, fog: false, depthWrite: false })
     );
     this.horizon.position.y = 18;
     this.horizon.renderOrder = -9;
@@ -131,18 +130,25 @@ export class Sky3D {
     this.sunDir.set(0.6, 0.68, -0.42).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
   }
 
+  _horizon(winter) {
+    if (!this.horizons[winter]) {
+      const t = (this.horizons[winter] = toTexture(horizonCanvas(winter), { aniso: 1 }));
+      t.wrapS = THREE.RepeatWrapping;
+    }
+    return this.horizons[winter];
+  }
+
   /** Loads the painted sky the first time it is needed. */
-  _panorama() {
-    if (this.pano || this.panoAsked) return;
-    this.panoAsked = true;
-    onReady('storybook-sky3d', (img) => {
+  _panorama(wanted) {
+    if (this.panos[wanted] !== undefined) return;
+    this.panos[wanted] = null;
+    onReady(`${wanted}-sky3d`, (img) => {
       const t = toTexture(img, { aniso: 1 });
       t.wrapS = THREE.RepeatWrapping;
       t.generateMipmaps = false; // otherwise a line would show where the angle jumps from 180 to -180 degrees
       t.minFilter = THREE.LinearFilter;
       this.renderer.initTexture(t);
-      this.pano = t;
-      this.dome.material.uniforms.pano.value = t;
+      this.panos[wanted] = t;
       const [night, rain, style] = this.last;
       this.moodName = '';
       this.setMood(night, rain, style);
@@ -153,8 +159,8 @@ export class Sky3D {
     const time = night ? (rain ? 'nightRain' : 'night') : rain ? 'rain' : 'day';
     this.last = [night, rain, style];
     const look = LOOK_3D[style];
-    if (look.panorama && !night) this._panorama();
-    const painted = look.panorama && !night && Boolean(this.pano);
+    if (look.panorama && !night) this._panorama(style);
+    const painted = look.panorama && !night && Boolean(this.panos[style]);
     const name = `${style}_${time}_${painted}`;
     if (name === this.moodName) return false;
     this.moodName = name;
@@ -166,6 +172,8 @@ export class Sky3D {
     u.glow.value = night ? 0 : m.glow;
     u.stars.value = m.stars;
     u.panoMix.value = painted ? 1 : 0;
+    if (painted) u.pano.value = this.panos[style];
+    this.horizon.material.map = this._horizon(isWinter(style));
     u.panoTint.value.set(rain ? '#a9b3b8' : '#ffffff');
     this.scene.fog.color.set(m.fog);
     this.scene.fog.near = rain ? 45 : 75;

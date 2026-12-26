@@ -1,11 +1,15 @@
-/** The two looks of the whole game. Everything that differs by colour or mood is listed here once. */
-export const STYLES = ['storybook', 'realistic'];
+/** The three worlds of the game. Everything that differs by colour or mood is listed here once. */
+export const STYLES = ['storybook', 'realistic', 'snow'];
 
 /** Damaged or unknown entries become the picture book. */
 export const styleOf = (value) => (STYLES.includes(value) ? value : STYLES[0]);
-export const otherStyle = (style) => (styleOf(style) === 'storybook' ? 'realistic' : 'storybook');
+/** The button beside the road leads through all worlds, one after the other. */
+export const nextStyle = (style) => STYLES[(STYLES.indexOf(styleOf(style)) + 1) % STYLES.length];
+/** The snow world is the picture book in winter: pen lines and watercolour, but snow on everything. */
+export const isPainted = (style) => style !== 'realistic';
+export const isWinter = (style) => style === 'snow';
 
-/** Both styles have exactly the same keys (checked by a test). [top, bottom] = gradient. */
+/** All styles have exactly the same keys (checked by a test). [top, bottom] = gradient. */
 export const LOOK_2D = {
   storybook: {
     ink: 'rgba(58,44,38,.82)',
@@ -46,6 +50,26 @@ export const LOOK_2D = {
     far: '#a9a69f',
     night: 'rgba(5,11,34,.64)',
     lamp: '255,206,128'
+  },
+  snow: {
+    ink: 'rgba(62,56,72,.8)',
+    inkWidth: 3.4,
+    sky: { day: ['#79bfe2', '#cbe3ee', '#f6f3ea'], rain: ['#a3b3c2', '#c3ced8', '#e4e8ea'], night: ['#22365c', '#435a7c', '#b3988a'], nightRain: ['#243252', '#435270', '#747d92'] },
+    sun: ['#fff6cf', '#ffe08a'],
+    haze: 0.3,
+    lawn: ['#fbfdff', '#e3ecf7'],
+    lawnRain: ['#f3f7fb', '#dbe5f1'],
+    verge: ['#f4f8fd', '#d9e5f2'],
+    walk: '#e6ebf2',
+    walkJoint: 'rgba(98,116,150,.26)',
+    curb: ['#ffffff', '#b4c1d2'],
+    bike: ['#e0b3a8', '#cd988c'],
+    road: ['#8f959f', '#7d838e'],
+    roadRain: ['#989ea8', '#878d98'],
+    line: '#fffdf4',
+    far: '#eaeff5',
+    night: 'rgba(16,26,78,.5)',
+    lamp: '255,214,130'
   }
 };
 
@@ -76,5 +100,18 @@ export const LOOK_3D = {
     roadRough: 0.94,
     macro: 0.34,
     leaves: [0.5, 6]
+  },
+  snow: {
+    panorama: true,
+    moods: {
+      day: { top: '#5aa3d6', mid: '#aed3e8', low: '#f0f2ee', fog: '#e4ecf3', hemi: 1.85, hemiSky: '#e9f1ff', hemiGround: '#c3d0e2', sun: 1.75, sunColor: '#ffe6bd', horizon: '#ffffff', cloudA: 0 },
+      rain: { top: '#93a3b3', mid: '#bcc8d3', low: '#dfe5ea', fog: '#d5dde5', hemi: 2, hemiSky: '#e8eef6', hemiGround: '#b9c6d8', horizon: '#dde4ec', cloud: '#a9b5c2' },
+      night: { top: '#17274f', mid: '#354a80', low: '#87738a', fog: '#4a5684', hemi: 1.2, hemiSky: '#a9b6ea', hemiGround: '#76809f', horizon: '#6b79aa', cloud: '#6a6794' },
+      nightRain: { top: '#1d2947', mid: '#36456b', low: '#5a6484', fog: '#44507a', hemi: 1.25, hemiGround: '#76809f', horizon: '#5b6893' }
+    },
+    bus: { roughness: 0.82, metalness: 0, clearcoat: 0, env: 0.35 },
+    roadRough: 0.98,
+    macro: 0.045,
+    leaves: [0.1, 2.2]
   }
 };

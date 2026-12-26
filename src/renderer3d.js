@@ -4,7 +4,7 @@ import { breakActive, currentTrip, getRoute, state } from './state.js';
 import { blinkers, breakProgress, crossingPhase, getWaiting } from './sim.js';
 import { cyclists, trafficVehicles, VEHICLE_LENGTH } from './traffic.js';
 import { CROSSING_GAP_M, sampleTrack, tripToS } from './track.js';
-import { DRIVER, PEOPLE, personById, WALKER_GROUPS } from './people.js';
+import { DRIVER, dressFor, PEOPLE, personById, WALKER_GROUPS } from './people.js';
 import { FRONT_M } from './busSpec.js';
 import { Kit } from './geo3d.js';
 import { Sky3D } from './sky3d.js';
@@ -12,7 +12,7 @@ import { World3D } from './world3d.js';
 import { Bus3D } from './bus3d.js';
 import { Cyclist3D, makeDuck, Person3D, setCabinLight } from './people3d.js';
 import { setTrafficStyle, Vehicle3D } from './traffic3d.js';
-import { otherStyle } from './visualStyle.js';
+import { isWinter, STYLES } from './visualStyle.js';
 import { signUv } from './textures3d.js';
 import { boxPoints, frameShot } from './framing.js';
 import { clamp, damp, lerp } from './rng.js';
@@ -86,6 +86,38 @@ function makeRain() {
   return { group, uniforms: m.uniforms, splash: sm.uniforms };
 }
 
+/** Snowflakes tumble down around the camera: a few all the time, a whole flurry when it is snowing. */
+const FLAKES = { few: 380, many: 3600 };
+function makeSnowfall() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FLAKES.many * 3).map(() => Math.random()), 3));
+  const m = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { time: { value: 0 }, eye: { value: new THREE.Vector3() }, size: { value: 1 }, clear: { value: 1 }, light: { value: 1 } },
+    vertexShader: `
+      uniform float time, size, clear; uniform vec3 eye; varying float a;
+      void main(){
+        float own = fract(position.x * 91.7 + position.z * 37.3);
+        vec3 p;
+        p.y = mod(position.y * 17.0 - time * (1.1 + own * 0.9), 17.0);
+        p.xz = position.xz * 44.0 + vec2(sin(time * (0.7 + own) + own * 40.0), cos(time * (0.5 + own) + own * 70.0)) * 0.55;
+        p.xz = mod(p.xz - eye.xz, 44.0) - 22.0 + eye.xz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        float d = gl_Position.w;
+        a = smoothstep(clear, clear + 1.2, d) * (1.0 - smoothstep(17.0, 22.0, d));
+        gl_PointSize = clamp(size * (0.045 + own * 0.05) / d, 1.5, size * 0.022);
+      }`,
+    fragmentShader: `uniform float light; varying float a;
+      void main(){ float r = length(gl_PointCoord - 0.5); float s = smoothstep(0.5, 0.28, r) * a; if (s < 0.02) discard;
+        gl_FragColor = vec4(vec3(0.97, 0.985, 1.0) * light, s * 0.95); }`
+  });
+  const flakes = new THREE.Points(g, m);
+  flakes.frustumCulled = false;
+  flakes.renderOrder = 6;
+  return { flakes, uniforms: m.uniforms };
+}
+
 export class Renderer3D {
   constructor(container) {
     this.container = container;
@@ -106,7 +138,8 @@ export class Renderer3D {
     this.headlight = new THREE.SpotLight('#fff0cc', 0, 46, 0.5, 0.75, 1.1);
     this.scene.add(this.headlight, this.headlight.target);
     this.rain = makeRain();
-    this.scene.add(this.rain.group);
+    this.snowfall = makeSnowfall();
+    this.scene.add(this.rain.group, this.snowfall.flakes);
 
     this.people = new Map(); // key -> { obj, seen }
     this.vehicles = new Map();
@@ -138,6 +171,7 @@ export class Renderer3D {
     const height = Math.max(60, r.height - inset - top);
     this.free = { top: 1 - (2 * top) / h, bottom: 1 - (2 * (top + height)) / h, aspect: r.width / height, height };
     this.rain.splash.size.value = h * this.quality.ratio * 1.2;
+    this.snowfall.uniforms.size.value = h * this.quality.ratio * 1.2;
   }
 
   /** Jump instead of gliding: after changing the view, the line or the direction. */
@@ -186,6 +220,9 @@ export class Renderer3D {
       this.style = style;
       this.world.setStyle(style);
       setTrafficStyle(style);
+      this.world.update(here.x, here.z, isWinter(style) ? 90 : 0); // snowmen and lights nearby stand there at once
+      for (const b of this.bikes.values()) b.root.removeFromParent(); // they come back in the right clothes
+      this.bikes.clear();
     }
     const mood = `${style}_${night}_${rain}`;
     if (mood !== this.mood) {
@@ -215,7 +252,7 @@ export class Renderer3D {
     const lights = state.light || night;
     const b = this.bus.root;
     const [dx, dz] = [-Math.sin(b.rotation.y), -Math.cos(b.rotation.y)];
-    this.headlight.intensity = lights ? (night ? 260 : 60) : 0;
+    this.headlight.intensity = lights ? (night ? (isWinter(style) ? 140 : 260) : 60) : 0; // snow throws the light back
     this.headlight.position.set(b.position.x + dx * 6.4, 1.5, b.position.z + dz * 6.4);
     this.headlight.target.position.set(b.position.x + dx * 24, -0.5, b.position.z + dz * 24);
     this.headlight.target.updateMatrixWorld();
@@ -223,8 +260,17 @@ export class Renderer3D {
     this._camera(dt, b, cockpit);
     this.world.tick(dt);
     this.sky.update(dt, b.position, this.camera);
-    this.rain.group.visible = rain;
-    if (rain) {
+    const winter = isWinter(style);
+    this.snowfall.flakes.visible = winter;
+    this.rain.group.visible = rain && !winter;
+    if (winter) {
+      const u = this.snowfall.uniforms;
+      this.snowfall.flakes.geometry.setDrawRange(0, rain ? FLAKES.many : FLAKES.few);
+      u.time.value = state.time % 1000;
+      u.eye.value.copy(this.camera.position);
+      u.clear.value = cockpit ? 2.4 : 0.8; // not inside the driver's cab
+      u.light.value = night ? 0.72 : 1;
+    } else if (rain) {
       this.rain.uniforms.time.value = state.time % 1000;
       this.rain.uniforms.eye.value.copy(this.camera.position);
       this.rain.uniforms.alpha.value = night ? 0.26 : 0.42;
@@ -253,14 +299,18 @@ export class Renderer3D {
     this.gl.render(this.scene, this.camera);
     for (const v of extras) v.dispose();
     fades.removeFromParent();
-    // The other look is painted in a quiet moment, so that switching later does not jerk
+    // The other looks are painted in quiet moments, so that switching later does not jerk
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 400));
-    setTimeout(() => idle(() => this.world.prepare(otherStyle(state.visualStyle))), 4000);
+    STYLES.filter((s) => s !== state.visualStyle).forEach((s, i) => setTimeout(() => idle(() => this.world.prepare(s)), 4000 + i * 2500));
   }
 
   // ---------------------------------------------------------------- people
 
-  _person(key, spec) {
+  /** In winter everybody wears hat and scarf; whoever stands there when the season changes is replaced on the spot. */
+  _person(who, person) {
+    const winter = isWinter(state.visualStyle);
+    const key = winter ? `${who}_winter` : who;
+    const spec = dressFor(person, winter);
     let e = this.people.get(key);
     if (!e) {
       e = { obj: new Person3D(spec) };
@@ -327,7 +377,7 @@ export class Renderer3D {
   }
 
   _leave(key, spec, at, lat, dir) {
-    const obj = new Person3D(spec);
+    const obj = new Person3D(dressFor(spec, isWinter(state.visualStyle)));
     this.scene.add(obj.root);
     this.leavers.push({ obj, at, lat, dir, t: 0 });
   }
@@ -470,7 +520,7 @@ export class Renderer3D {
     for (const c of cyclists) {
       let m = this.bikes.get(c.id);
       if (!m) {
-        m = new Cyclist3D(c, PEOPLE[(c.id * 3) % PEOPLE.length]);
+        m = new Cyclist3D(c, dressFor(PEOPLE[(c.id * 3) % PEOPLE.length], isWinter(state.visualStyle)));
         this.bikes.set(c.id, m);
         this.scene.add(m.root);
       }

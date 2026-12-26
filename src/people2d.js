@@ -65,6 +65,11 @@ export function drawPerson(ctx, p, { view = 'front', phase = null, wave = false,
     }
   } else if (view === 'back' && p.item === 'backpack') fillRR(ctx, -14, -132, 28, 42, 8, '#e2452f');
 
+  if (p.scarf) {
+    limb(ctx, side ? 5 : -8, -130, side ? 9 : -12, -104, 8, shade(p.scarf, -0.14));
+    fillRR(ctx, side ? -13 : -17, -143, side ? 27 : 34, 13, 6, p.scarf);
+  }
+
   // Arms
   const hands = [];
   for (const s of side ? [1] : [-1, 1]) {
@@ -131,7 +136,7 @@ export function drawHead(ctx, p, x, y, r, view = 'front', time = 0) {
       circle(ctx, 22, 5, 8, hair);
     }
   }
-  if (style === 'curly') for (let a = 0; a < 9; a++) circle(ctx, Math.cos(a * 0.4 + Math.PI) * 17, Math.sin(a * 0.4 + Math.PI) * 17 - 1, 9, hair);
+  if (style === 'curly') for (let a = 0; a < 9; a++) if (!p.knit || a < 2 || a > 6) circle(ctx, Math.cos(a * 0.4 + Math.PI) * 17, Math.sin(a * 0.4 + Math.PI) * 17 - 1, 9, hair);
   if (style === 'bun') circle(ctx, side ? -12 : 0, -23, 9, hair);
 
   fillRR(ctx, -6, 10, 12, 14, 4, shade(skin, -0.12));
@@ -174,13 +179,14 @@ export function drawHead(ctx, p, x, y, r, view = 'front', time = 0) {
     ctx.fill();
     if (view !== 'back') fillRR(ctx, side ? 4 : -17, -9, side ? 25 : 34, 6, 3, shade(c, -0.3));
     if (style === 'drivercap' && view !== 'back') circle(ctx, side ? 12 : 0, -14, 3.4, '#ffd200');
-  } else if (style === 'beanie') {
-    ctx.fillStyle = '#2456a6';
+  } else if (p.knit || style === 'beanie') {
+    const [hat, brim] = p.knit || ['#2456a6', '#ffd200'];
+    ctx.fillStyle = hat;
     ctx.beginPath();
-    ctx.arc(0, -5, 19.5, Math.PI, 0);
+    ctx.arc(0, -5, 20, Math.PI, 0);
     ctx.fill();
-    fillRR(ctx, -20, -9, 40, 7, 3.5, '#ffd200');
-    circle(ctx, 0, -25, 5, '#ffd200');
+    fillRR(ctx, -21, -10, 42, 8, 4, brim);
+    circle(ctx, 0, -26, p.knit ? 6.5 : 5, brim);
   } else if (style === 'hat') {
     fillRR(ctx, -14, -26, 28, 16, 6, '#6b5138');
     fillRR(ctx, -24, -13, 48, 6, 3, '#57412c');

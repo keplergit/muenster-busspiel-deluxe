@@ -6,7 +6,7 @@ import {
 import { activeSiren, closest, resetTraffic, trafficVehicles, updateTraffic } from './traffic.js';
 import { audio } from './audio.js';
 import { CORE, LINES, PRAISE, routeAheadIds } from './voiceLines.js';
-import { otherStyle, styleOf } from './visualStyle.js';
+import { isWinter, nextStyle, styleOf } from './visualStyle.js';
 import { prefetchStyle } from './assets.js';
 import { LIVERIES, liveryById, paintBusSide } from './liveries.js';
 import { addStar, isUnlocked, progress, save } from './progress.js';
@@ -189,7 +189,7 @@ async function switchTo(mode) {
 /** The voices for the next stops are fetched while the bus is still on its way. */
 const prepareVoices = () => audio.prepare(routeAheadIds(getRoute(), currentTrip(), state.nextIdx));
 
-// ---------------------------------------------------------------- picture book or realistic
+// ---------------------------------------------------------------- picture book, real life or winter
 
 /** A copy of the old picture fades away over the new one, so the change is soft in every view. */
 function crossFade() {
@@ -225,7 +225,11 @@ function syncStyle() {
     b.setAttribute('aria-pressed', String(b.dataset.style === state.visualStyle));
   });
   // Like the 2D/3D button: the picture shows what you get.
-  $('btnStyle').firstElementChild.innerHTML = ICONS[otherStyle(state.visualStyle)];
+  $('btnStyle').firstElementChild.innerHTML = ICONS[nextStyle(state.visualStyle)];
+  // Where it is cold enough, the same button makes it snow
+  const winter = isWinter(state.visualStyle);
+  $('btnRain').firstElementChild.innerHTML = winter ? ICONS.snowflake : ICONS.rain;
+  $('btnRain').setAttribute('aria-label', winter ? 'Schneetreiben und Scheibenwischer' : 'Regen und Scheibenwischer');
   if (state.mode === 'depot') syncDepot(); // the little buses on the cards
 }
 
@@ -655,7 +659,7 @@ onTap($('btnCharge'), () => {
 });
 onTap($('btnDepotHorn'), honk, true);
 all('[data-style]', $('styleSwitch')).forEach((b) => onTap(b, () => setVisualStyle(b.dataset.style)));
-onTap($('btnStyle'), () => setVisualStyle(otherStyle(state.visualStyle)));
+onTap($('btnStyle'), () => setVisualStyle(nextStyle(state.visualStyle)));
 
 // ================================================================ driving controls
 
@@ -728,7 +732,8 @@ for (const [id, key] of Object.entries(toggles)) {
     state[key] = !state[key];
     audio.click();
     if (key === 'night') toast(state.night ? 'Gute Nacht, Münster!' : 'Guten Morgen!', { say: LINES.toggle(key, state.night), cls: 'ambient' });
-    if (key === 'rain') toast(state.rain ? 'Es regnet! Scheibenwischer an.' : 'Der Regen ist vorbei.', { say: LINES.toggle(key, state.rain), cls: 'ambient' });
+    if (key === 'rain' && isWinter(state.visualStyle)) toast(state.rain ? 'Es schneit! Scheibenwischer an.' : 'Jetzt fallen nur noch ein paar Flocken.', { say: LINES.toggle('snowfall', state.rain), cls: 'ambient' });
+    else if (key === 'rain') toast(state.rain ? 'Es regnet! Scheibenwischer an.' : 'Der Regen ist vorbei.', { say: LINES.toggle(key, state.rain), cls: 'ambient' });
     syncDrive();
   }, true);
 }
@@ -840,7 +845,7 @@ for (const btn of all('.gear')) {
 }
 
 function syncParents() {
-  const on = { ...progress, storybook: state.visualStyle === 'storybook', real: state.trackMode === 'real', fullscreen: Boolean(document.fullscreenElement) };
+  const on = { ...progress, storybook: state.visualStyle === 'storybook', snow: isWinter(state.visualStyle), real: state.trackMode === 'real', fullscreen: Boolean(document.fullscreenElement) };
   all('.setting').forEach((b) => {
     b.classList.toggle('on', Boolean(on[b.dataset.set]));
     b.setAttribute('aria-pressed', String(Boolean(on[b.dataset.set])));
@@ -856,8 +861,8 @@ all('.setting').forEach((b) => b.addEventListener('click', async () => {
     } catch {
       b.querySelector('small').textContent = 'Geht hier nicht. Tipp: „Zum Home-Bildschirm“ hinzufügen.';
     }
-  } else if (key === 'storybook') {
-    setVisualStyle(otherStyle(state.visualStyle));
+  } else if (key === 'storybook' || key === 'snow') {
+    setVisualStyle(state.visualStyle !== key ? key : key === 'snow' ? 'storybook' : 'realistic');
   } else if (key === 'real') {
     chooseTrack(state.trackMode === 'real' ? 'straight' : 'real');
   } else {
@@ -1041,7 +1046,7 @@ function loop(nowMs) {
 
     audio.update({
       speedMs: state.speedMs, accel: state.accelMs2, isElectric: getBus().isElectric,
-      driving: !breakActive(), rain: state.rain, siren: activeSiren(), garbage: closest('garbage')
+      driving: !breakActive(), rain: state.rain && !isWinter(state.visualStyle), siren: activeSiren(), garbage: closest('garbage') || closest('plough')
     });
     const b = blinkers();
     if ((b.left || b.right) !== wasBlink) {
@@ -1060,8 +1065,8 @@ function loop(nowMs) {
       }
     }
     if (frame % 30 === 0 && garbageSeen < 2) {
-      const v = trafficVehicles.find((o) => o.type === 'garbage' && !o.greeted && o.rel > 0 && o.rel < 38);
-      if (v && audio.say(LINES.garbage(), 'hint')) {
+      const v = trafficVehicles.find((o) => ['garbage', 'plough'].includes(o.type) && !o.greeted && o.rel > 0 && o.rel < 38);
+      if (v && audio.say(LINES[v.type](), 'hint')) {
         v.greeted = true;
         garbageSeen++;
       }

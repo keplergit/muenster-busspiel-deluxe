@@ -45,6 +45,7 @@ export const LINES = {
   wantsOff: () => ['someone_wants_off'],
   siren: (type) => [`siren_${type}`],
   garbage: () => ['garbage_truck'],
+  plough: () => ['snow_plough'],
   // End of the line; the picture shows the same: 'out' | 'break' | 'return' | 'turn' | 'none'
   breakPhase: (phase, kind) => ({
     out: [kind === 'pee' ? 'break_pee' : 'break_cocoa'],
@@ -76,7 +77,7 @@ export const LINES = {
   workshop: (open) => [open ? 'workshop_open' : 'workshop_done'],
   wash: (done) => [done ? 'wash_done' : 'wash_start'],
   charge: (done) => [done ? 'charge_full' : 'charge_start'],
-  toggle: (key, on) => [`${key}_${on ? 'on' : 'off'}`], // 'night' | 'rain'
+  toggle: (key, on) => [`${key}_${on ? 'on' : 'off'}`], // 'night' | 'rain' | 'snowfall'
   camera: (cam) => [`cam_${cam}`], // 'chase' | 'side' | 'cockpit' | 'look_right'
   loading3d: () => ['loading_3d'],
   only2d: () => ['only_2d']
@@ -86,7 +87,7 @@ export const LINES = {
 export const CORE = [
   'red_ducks', 'red_oma', 'red_kids', 'green_go', 'open_doors_prompt', 'good_ride', 'continue_ride',
   'hint_gas_hold', 'hint_doors', 'pax_1', 'pax_2', 'pax_3', ...PRAISE.map((p) => p.id),
-  'people_waiting', 'stop_first', 'wait_boarding', 'missed_short', 'style_storybook', 'style_realistic'
+  'people_waiting', 'stop_first', 'wait_boarding', 'missed_short', 'style_storybook', 'style_realistic', 'style_snow'
 ];
 
 /** Everything the next `count` stops need, nearest first. */

@@ -1,6 +1,7 @@
 /** The painted backdrop of the picture book: Kinderhaus by day and in the evening, one endless picture. */
 import { image } from './assets.js';
 import { makeCanvas, vGrad } from './draw2d.js';
+import { isWinter } from './visualStyle.js';
 
 const DEPTH = 0.22; // far away: moves slowly
 let tile = null;
@@ -36,10 +37,13 @@ function backdrop(name, h, rain) {
   return tile;
 }
 
+/** The picture for this world and time of day. */
+export const skylineName = (style, night) => `${isWinter(style) ? 'snow' : 'storybook'}-skyline-${night ? 'night' : 'day'}`;
+
 /** Returns false as long as the picture is not there: then the drawn towers appear instead. */
-export function paintedSkyline(ctx, W, horizon, pxm, travelled, { night, rain }) {
+export function paintedSkyline(ctx, W, horizon, pxm, travelled, { night, rain, visualStyle }) {
   const h = Math.round(Math.min(horizon * 0.94, 13 * pxm));
-  const back = backdrop(`storybook-skyline-${night ? 'night' : 'day'}`, h, rain);
+  const back = backdrop(skylineName(visualStyle, night), h, rain);
   if (!back) return false;
   const w = back.canvas.width;
   const off = (((travelled * DEPTH * pxm) % w) + w) % w;

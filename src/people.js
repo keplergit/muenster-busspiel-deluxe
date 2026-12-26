@@ -14,6 +14,20 @@ export const PEOPLE = [
   { id: 'karl', size: 1.0, skin: '#f2c8a2', hair: '#a8552a', style: 'beanie', top: '#dc2626', legs: '#3f3f46', item: 'none' }
 ];
 
+/** Bobble hats and scarves: [hat, brim and bobble, scarf] */
+const KNIT = [['#e2452f', '#ffffff', '#ffffff'], ['#1f6fc4', '#ffd200', '#ffd200'], ['#2f9a55', '#fff1c9', '#e2452f'], ['#8b46d1', '#ffc3dd', '#ff7fb0'], ['#ff8a1e', '#ffffff', '#1f8f8a'], ['#17908c', '#ffe07a', '#ff8a1e']];
+const FLAT = { cap: 'short', hat: 'short', bun: 'short', beanie: 'short' }; // hairstyles that fit under a hat
+const dressed = new Map();
+/** The same person, wrapped up warm in the snow world. The driver keeps the cap. */
+export function dressFor(p, winter) {
+  if (!winter) return p;
+  if (!dressed.has(p.id)) {
+    const [hat, brim, scarf] = KNIT[Math.max(0, PEOPLE.indexOf(p)) % KNIT.length];
+    dressed.set(p.id, p.style === 'drivercap' ? { ...p, scarf: '#e2452f' } : { ...p, style: FLAT[p.style] || p.style, knit: [hat, brim], scarf });
+  }
+  return dressed.get(p.id);
+}
+
 export const DRIVER = { id: 'driver', size: 1.02, skin: '#f0c6a0', hair: '#5b3a1e', style: 'drivercap', top: '#005ca9', legs: '#1e293b', item: 'none' };
 
 /** Who crosses the zebra? The duck family is the star of the show. */

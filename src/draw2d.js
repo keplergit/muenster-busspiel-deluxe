@@ -55,6 +55,27 @@ export function shade(hex, amount) {
   return `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
 }
 
+/** Snow lying on an edge from x0 to x1 at height y, `t` thick: bumpy on top, blue shadow below. */
+export function snowCap(ctx, x0, x1, y, t) {
+  const n = Math.max(2, Math.round((x1 - x0) / (t * 1.7)));
+  const at = (i) => x0 + ((x1 - x0) * i) / n;
+  const wave = (i, k) => Math.sin(i * k + x0 * 0.13) * 0.5 + 0.5;
+  for (const [colour, low] of [['#b4c7e2', 0.5], ['#fafcff', 0.24]]) {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.moveTo(x0, y + t * 0.1);
+    for (let i = 1; i <= n; i++) {
+      const deep = y + t * (low + wave(i, 2.3) * 0.35);
+      ctx.bezierCurveTo(at(i - 0.75), deep, at(i - 0.25), deep, at(i), y + t * low * (i < n ? 0.5 : 0.2));
+    }
+    for (let i = n; i > 0; i--) {
+      const high = y - t * (0.72 + wave(i, 1.7) * 0.38);
+      ctx.bezierCurveTo(at(i - (i === n ? 0 : 0.25)), high, at(i - (i === 1 ? 1 : 0.75)), high, at(i - 1), i > 1 ? y - t * 0.72 : y);
+    }
+    ctx.fill();
+  }
+}
+
 export function makeCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w));

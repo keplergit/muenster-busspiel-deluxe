@@ -3,7 +3,7 @@ import { VEHICLE_LENGTH } from './traffic.js';
 import { drawWheel } from './bus2d.js';
 import { drawHead } from './people2d.js';
 import { PEOPLE } from './people.js';
-import { circle, fillRR, FONT, glow, poly, shade, vGrad } from './draw2d.js';
+import { circle, fillRR, FONT, glow, poly, shade, snowCap, vGrad } from './draw2d.js';
 
 const BLUE = '60,150,255';
 const ORANGE = '255,150,30';
@@ -113,6 +113,33 @@ const DRAW = {
     fillRR(ctx, 398, -100, 20, 20, 5, '#fffbe0');
     return { wheels: [-270, -160, 290], r: 48, beacons: [[230, -294, 0], [-300, -330, 1]], rgb: ORANGE };
   },
+  /** Snowplough: blade in front, grit behind. */
+  plough(ctx, v, m) {
+    body(ctx, [[-420, -86], [-440, -250], [96, -250], [70, -86]], vGrad(ctx, -250, -86, '#ffb13c', '#e88410'));
+    ctx.fillStyle = '#c9b48f'; // grit
+    ctx.beginPath();
+    ctx.ellipse(-172, -250, 236, 46, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(120,60,0,.28)';
+    for (let x = -390; x < 80; x += 92) ctx.fillRect(x, -244, 9, 156);
+    label(ctx, m, 'WINTERDIENST', -172, -168, 52, '#ffffff');
+    body(ctx, [[130, -60], [130, -292, 160, -296], [300, -296], [346, -292, 360, -190], [376, -168], [378, -60]], vGrad(ctx, -296, -60, '#ffbd58', '#ea860f'));
+    pane(ctx, [[196, -184], [196, -274], [300, -274], [336, -184]]);
+    drawHead(ctx, PEOPLE[7], 250, -206, 18, 'side');
+    ctx.fillStyle = '#2b333b';
+    ctx.fillRect(-420, -84, 800, 26);
+    // Red and white stripes on the blade, which pushes a wave of snow
+    fillRR(ctx, 372, -78, 40, 20, 4, '#39424c');
+    body(ctx, [[408, -8], [398, -70, 424, -128], [446, -128], [424, -66, 440, -8]], '#e2452f');
+    poly(ctx, [[405, -46], [404, -70], [428, -62], [429, -38]], '#ffffff');
+    poly(ctx, [[411, -96], [420, -118], [441, -114], [434, -90]], '#ffffff');
+    for (const [x, y, r] of [[448, -22, 26], [468, -14, 20], [456, -48, 17], [482, -34, 9], [474, -62, 7]]) {
+      circle(ctx, x, y, r, '#c3d3e8');
+      circle(ctx, x - 2, y - 2, r * 0.86, '#fbfdff');
+    }
+    fillRR(ctx, 358, -112, 20, 20, 5, '#fffbe0');
+    return { wheels: [-300, -196, 262], r: 48, beacons: [[182, -296, 0], [270, -296, 1]], rgb: ORANGE };
+  },
   fire(ctx, v, m) {
     fillRR(ctx, -418, -310, 836, 254, 20, vGrad(ctx, -310, -56, '#f0382b', '#b8160f'));
     ctx.fillStyle = '#ffffff';
@@ -186,13 +213,20 @@ const DRAW = {
   }
 };
 
-export function drawVehicle(ctx, v, { mirrored = false, time = 0, night = false } = {}) {
+/** Where snow stays on a vehicle: [from, to, height] in cm */
+const SNOW_ON = {
+  car: [[-66, 44, -148], [-196, -152, -94]], truck: [[-404, 178, -365], [222, 334, -304]], bus: [[-582, 582, -302]], garbage: [[-346, 146, -330], [192, 334, -294]],
+  plough: [[160, 306, -296]], fire: [[190, 408, -309]], ambulance: [[-322, 84, -290]], police: [[-232, 112, -201]]
+};
+
+export function drawVehicle(ctx, v, { mirrored = false, time = 0, night = false, snow = false } = {}) {
   const half = (VEHICLE_LENGTH[v.type] * 100) / 2;
   ctx.fillStyle = 'rgba(15,25,40,.3)';
   ctx.beginPath();
   ctx.ellipse(0, 2, half * 1.02, 13, 0, 0, 7);
   ctx.fill();
   const r = DRAW[v.type](ctx, v, mirrored);
+  if (snow) for (const [x0, x1, y] of SNOW_ON[v.type]) snowCap(ctx, x0, x1, y, 11);
   for (const x of r.wheels) {
     circle(ctx, x, -r.r, r.r * 1.18, 'rgba(10,15,22,.8)');
     drawWheel(ctx, x, -r.r, r.r, (v.odo * 100) / r.r, '#6d7985');

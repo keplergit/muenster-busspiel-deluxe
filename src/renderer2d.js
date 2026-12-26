@@ -3,23 +3,26 @@ import { breakActive, currentTrip, getBus, getRoute, state } from './state.js';
 import { blinkers, breakProgress, crossingPhase, getWaiting } from './sim.js';
 import { cyclists, trafficVehicles } from './traffic.js';
 import { CROSSING_GAP_M } from './track.js';
-import { DRIVER, personById, WALKER_GROUPS } from './people.js';
+import { dressFor, DRIVER, personById, WALKER_GROUPS } from './people.js';
 import { busSpec, FRONT_M } from './busSpec.js';
 import { drawBus, drawHeadlights } from './bus2d.js';
 import { drawCyclist, drawVehicle } from './traffic2d.js';
 import { drawDuck, drawPerson } from './people2d.js';
 import { getSprite, HOUSE_KINDS, spriteWidth } from './scenery2d.js';
-import { circle, fillRR, fitCanvas, FONT, glow, makeCanvas, vGrad } from './draw2d.js';
+import { circle, fillRR, fitCanvas, FONT, glow, makeCanvas, snowCap, vGrad } from './draw2d.js';
 import { clamp, damp, hash32, lerp, makeRng, smoothstep } from './rng.js';
 import { image } from './assets.js';
 import { groundTile, TILE_M } from './ground2d.js';
-import { paintedSkyline } from './storybook2d.js';
-import { LOOK_2D } from './visualStyle.js';
+import { paintedSkyline, skylineName } from './storybook2d.js';
+import { isPainted, isWinter, LOOK_2D } from './visualStyle.js';
 import { TopDown } from './topdown2d.js';
 
 /** Heights above the lower edge of the scene in metres (the nearer, the lower). */
 const Y = { front: 0, bike: 1.2, kerb: 1.95, road: 2.1, bus: 2.55, centre: 3.95, far: 4.5, farKerb: 5.5, farWalk: 6.0, grass: 6.6, house: 7.0 };
 const TREES = ['tree1', 'tree2', 'tree3'];
+const WINTER_THINGS = ['snowman', 'heap', 'sledge', 'bikes', 'snowman', 'bush', 'heap'];
+const winter = () => isWinter(state.visualStyle);
+const dressed = (p) => dressFor(p, winter());
 
 export class Renderer2D {
   constructor(canvas) {
@@ -31,6 +34,7 @@ export class Renderer2D {
     this.focus = 0.56;
     this.sky = null;
     this.drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random() }));
+    this.flakes = Array.from({ length: 240 }, () => ({ x: Math.random(), y: Math.random(), z: Math.random(), a: Math.random() * 6.3 }));
     this.topdown = new TopDown();
   }
 
@@ -51,7 +55,8 @@ export class Renderer2D {
     const dpr = this.canvas.dpr || 1;
     if (state.trackMode === 'real') this.topdown.render(this.ctx, this.canvas.width, this.canvas.height, dpr, this.inset, this.top, dt);
     else this._side(dt, dpr);
-    if (state.rain) this._rain(dt, dpr);
+    if (winter()) this._snowfall(dt, dpr);
+    else if (state.rain) this._rain(dt, dpr);
   }
 
   /**
@@ -111,7 +116,7 @@ export class Renderer2D {
     const horizon = YY(Y.grass);
     ctx.fillStyle = vGrad(ctx, 0, horizon, ...look.sky[night ? (rain ? 'nightRain' : 'night') : rain ? 'rain' : 'day']);
     ctx.fillRect(0, 0, W, horizon + 2);
-    const painted = style === 'storybook' && Boolean(image(`storybook-skyline-${night ? 'night' : 'day'}`));
+    const painted = isPainted(style) && Boolean(image(skylineName(style, night)));
     if (painted) paintedSkyline(ctx, W, horizon, pxm * grow, tripM * dir, state);
     this._skyThings(ctx, W, horizon, pxm * grow, tripM * dir, dt, this.top * dpr, painted);
     if (!painted) this._skyline(ctx, W, horizon, pxm * grow, tripM * dir);
@@ -126,7 +131,8 @@ export class Renderer2D {
       const h = hash32('tree', k);
       const rel = k * 11 + (h % 5) - tripM;
       if (trip.stops.some((st) => Math.abs(st.at - tripM - rel) < 9)) continue;
-      trees.push([TREES[h % 3], X(rel, 0.92), (0.72 + (h % 20) / 100) * (1 + (grow - 1) * 0.6)]);
+      const kind = winter() && (h >>> 4) % 3 === 0 ? 'fir' : TREES[h % 3];
+      trees.push([kind, X(rel, 0.92), (0.72 + (h % 20) / 100) * (1 + (grow - 1) * 0.6)]);
     }
     // At night everything on the ground is painted on its own layer and darkened, the sky keeps its colours.
     const c = night ? this.layer.getContext('2d') : ctx;
@@ -162,12 +168,14 @@ export class Renderer2D {
       const x = X(k * 28 + 9 - tripM);
       if (x > -4 * pxm && x < W + 4 * pxm) lamps28.push(x);
       const h = hash32('bush', k);
-      if (h % 3) sprite(c, h % 3 === 1 ? 'bush' : 'bikes', X(k * 28 + 20 - tripM), YY(Y.farWalk + 0.45), 0.9);
+      if (winter()) sprite(c, WINTER_THINGS[h % WINTER_THINGS.length], X(k * 28 + 20 - tripM), YY(Y.farWalk + 0.45), 0.95);
+      else if (h % 3) sprite(c, h % 3 === 1 ? 'bush' : 'bikes', X(k * 28 + 20 - tripM), YY(Y.farWalk + 0.45), 0.9);
     }
     for (const x of lamps28) sprite(c, 'lamp', x, YY(Y.farWalk + 0.35), 0.95);
 
     if (night) {
       darken(dark);
+      for (const [kind, x, k] of trees) if (kind === 'fir' && x > -edge && x < W + edge) sprite(ctx, kind, x, YY(Y.grass + 0.1), k, true);
       for (const lx of lamps28) {
         const x = lx + 0.8 * pxm;
         sprite(ctx, 'lamp', lx, YY(Y.farWalk + 0.35), 0.95, true);
@@ -195,7 +203,7 @@ export class Renderer2D {
       const x = X(v.rel);
       if (x < -9 * pxm || x > W + 9 * pxm) continue;
       const y = Y.far + (v.lat - 2.75) * 0.55;
-      at(c, x, YY(y), 0.94, (g) => drawVehicle(g, v, { mirrored: dir > 0, time: state.time, night: false }), -dir);
+      at(c, x, YY(y), 0.94, (g) => drawVehicle(g, v, { mirrored: dir > 0, time: state.time, night: false, snow: winter() }), -dir);
     }
 
     // The bus itself
@@ -207,7 +215,7 @@ export class Renderer2D {
       dest: trip.stops.at(-1).name,
       doorAnim: state.doorAnim, kneel: state.kneel, pitch, bounce, aboard: state.aboard,
       light: state.light || night, night, braking: state.brake || state.speedMs === 0,
-      blink: blinkers(), rain: state.rain, wiper: state.wiperAngle, honk: state.honkFlash,
+      blink: blinkers(), rain: state.rain, snow: winter(), wiper: state.wiperAngle, honk: state.honkFlash,
       style, wheel: state.odoM / 0.5, noDriver: ['out', 'break', 'return'].includes(state.turnaround.phase)
     };
     at(c, frontX, YY(Y.bus), 1, (g) => drawBus(g, busOpts));
@@ -383,6 +391,19 @@ export class Renderer2D {
       g.fillRect(20, -58, 8, 58);
       fillRR(g, -222, -262, 444, 26, 8, '#34424f');
       fillRR(g, -210, -274, 420, 15, 7, '#6bb04f');
+      if (winter()) {
+        snowCap(g, -224, 224, -272, 26);
+        // Icicles
+        g.fillStyle = 'rgba(214,234,250,.92)';
+        for (let i = 0; i < 17; i++) {
+          const x = -206 + i * 26;
+          g.beginPath();
+          g.moveTo(x - 4.5, -238);
+          g.lineTo(x + 4.5, -238);
+          g.lineTo(x, -238 + 12 + ((i * 37) % 19));
+          g.fill();
+        }
+      }
     });
     // The H sign every child knows
     const x = X(rel + 6.9);
@@ -404,6 +425,7 @@ export class Renderer2D {
       g.font = `900 32px ${FONT}`;
       g.fillText(getRoute().num, 0, -244);
       fillRR(g, -30, -170, 60, 74, 5, '#f7f5ee');
+      if (winter()) snowCap(g, -30, 30, -366, 13);
     });
     // Name plate, always readable
     c.save();
@@ -420,7 +442,7 @@ export class Renderer2D {
     const people = getWaiting(st.idx);
     people.forEach((p, i) => {
       const near = Math.abs(rel) < 20 && !state.doorsOpen;
-      at(c, X(rel + 1.5 + i * 1.05), YY(0.62 + (i % 2) * 0.16), 1.12, (g) => drawPerson(g, p, {
+      at(c, X(rel + 1.5 + i * 1.05), YY(0.62 + (i % 2) * 0.16), 1.12, (g) => drawPerson(g, dressed(p), {
         time: state.time + i, wave: near && i === 0, jump: state.honkFlash > 0 && Math.abs(rel) < 40 ? Math.abs(Math.sin(state.time * 12 + i)) * 16 : 0
       }), 1);
     });
@@ -438,7 +460,7 @@ export class Renderer2D {
         c.save();
         c.globalAlpha = clamp((1 - enter) * 4, 0, 1);
         at(c, X(lerp(1.8, doorRel, walk)), YY(lerp(0.7, Y.bus + 0.32, enter)), lerp(1.12, 1, enter), (g) =>
-          drawPerson(g, a.spec, { view: enter > 0 ? 'back' : 'side', phase, time: state.time, shadow: enter < 0.5 }), enter > 0 ? 1 : dir);
+          drawPerson(g, dressed(a.spec), { view: enter > 0 ? 'back' : 'side', phase, time: state.time, shadow: enter < 0.5 }), enter > 0 ? 1 : dir);
         c.restore();
       } else {
         const leave = clamp(p / 0.4, 0, 1);
@@ -446,7 +468,7 @@ export class Renderer2D {
         c.save();
         c.globalAlpha = Math.min(clamp(p * 9, 0, 1), clamp((1 - p) * 6, 0, 1));
         at(c, X(doorRel - walk * 4.6), YY(lerp(Y.bus + 0.32, 0.5, leave)), lerp(1, 1.14, leave), (g) =>
-          drawPerson(g, a.spec, { view: walk > 0 ? 'side' : 'front', phase, time: state.time, wave: walk === 0, shadow: leave > 0.5 }), walk > 0 ? -dir : 1);
+          drawPerson(g, dressed(a.spec), { view: walk > 0 ? 'side' : 'front', phase, time: state.time, wave: walk === 0, shadow: leave > 0.5 }), walk > 0 ? -dir : 1);
         c.restore();
       }
     }
@@ -460,6 +482,11 @@ export class Renderer2D {
       const phase = crossingPhase(cr.idx);
       if (part === 'far') {
         c.fillStyle = '#f4f3ec';
+        if (winter()) { // swept clean, so that the stripes can be seen
+          c.fillStyle = '#7f858f';
+          c.fillRect(x - 2.1 * pxm, YY(Y.farKerb - 0.14), 4.2 * pxm, YY(Y.road) - YY(Y.farKerb - 0.14));
+          c.fillStyle = '#ffffff';
+        }
         for (let y = Y.road + 0.12; y < Y.farKerb - 0.2; y += 0.56) c.fillRect(x - 1.7 * pxm, YY(y + 0.3), 3.4 * pxm, YY(y) - YY(y + 0.3));
         this._signal(c, x + dir * 2.2 * pxm, YY(Y.farWalk), s * 0.86, phase);
         continue;
@@ -476,6 +503,7 @@ export class Renderer2D {
     c.fillStyle = '#4b5763';
     c.fillRect(-6, -250, 12, 250);
     fillRR(c, -34, -410, 68, 178, 16, '#1c252e');
+    if (winter()) snowCap(c, -36, 36, -409, 15);
     const on = { red: [1, 0, 0], redyellow: [1, 1, 0], yellow: [0, 1, 0], green: [0, 0, 1] }[phase];
     [['#ff3b2a', '255,59,42'], ['#ffc21f', '255,194,31'], ['#3ddb6a', '61,219,106']].forEach(([col, rgb], i) => {
       circle(c, 0, -378 + i * 56, 22, on[i] ? col : '#39434d');
@@ -500,7 +528,7 @@ export class Renderer2D {
       c.translate(x + (i % 2 ? 40 : -30) * s + (w.duck ? (i - 2) * 26 * s : 0), YY(y));
       c.scale(s * k, s * k);
       if (w.duck) drawDuck(c, w.duck, moving ? state.time * 13 + i : 0);
-      else drawPerson(c, w.p, { view: moving ? 'back' : 'front', phase: moving ? state.time * 8 + i : null, time: state.time });
+      else drawPerson(c, dressed(w.p), { view: moving ? 'back' : 'front', phase: moving ? state.time * 8 + i : null, time: state.time });
       c.restore();
     });
   }
@@ -546,7 +574,7 @@ export class Renderer2D {
     if (!inside) {
       const standing = phase === 'break';
       at(c, X(lerp(doorRel, pee ? spot + 0.9 : spot, walk)), YY(lerp(Y.bus + 0.3, 0.85, down)), 1.1, (g) => {
-        drawPerson(g, DRIVER, { view: standing ? 'front' : walk > 0 && walk < 1 ? 'side' : phase === 'out' ? 'front' : 'back', phase: standing ? null : state.time * 11, time: state.time });
+        drawPerson(g, dressed(DRIVER), { view: standing ? 'front' : walk > 0 && walk < 1 ? 'side' : phase === 'out' ? 'front' : 'back', phase: standing ? null : state.time * 11, time: state.time });
         if (standing) {
           const sip = Math.max(0, Math.sin(state.time * 2.6));
           cup(g, 20 - sip * 12, -90 - sip * 48);
@@ -575,6 +603,34 @@ export class Renderer2D {
     c.textBaseline = 'middle';
     c.fillText(pee ? 'Pssst!' : 'Lecker!', 0, -10);
     c.restore();
+  }
+
+  /** A few flakes are always on their way, with the button it snows in earnest. */
+  _snowfall(dt, dpr) {
+    const { ctx } = this;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const many = state.rain ? this.flakes.length : 46;
+    const drift = state.speedMs * 0.012 * (state.reversed ? -1 : 1);
+    for (const outline of state.night ? [false] : [true, false]) { // by day a blue rim keeps them visible in front of the snow
+      ctx.fillStyle = outline ? 'rgba(112,142,190,.5)' : state.night ? 'rgba(226,234,255,.9)' : '#ffffff';
+      ctx.beginPath();
+      for (let i = 0; i < many; i++) {
+        const f = this.flakes[i];
+        if (outline || state.night) {
+          f.a += dt * (0.7 + f.z);
+          f.y += dt * (0.05 + f.z * 0.1) * (state.rain ? 1.5 : 1);
+          f.x -= dt * (drift * (0.4 + f.z) + Math.sin(f.a) * 0.018);
+          if (f.y > 1.03) f.y = -0.03;
+          f.x = ((f.x % 1) + 1) % 1;
+        }
+        const r = (1.3 + f.z * f.z * 3.6) * dpr;
+        const [x, y] = [f.x * W, f.y * H];
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, outline ? r + 0.9 * dpr : r, 0, 7);
+      }
+      ctx.fill();
+    }
   }
 
   _rain(dt, dpr) {

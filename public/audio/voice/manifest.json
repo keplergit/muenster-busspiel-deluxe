@@ -2,7 +2,7 @@
   "voice": "de-DE-TanjaNeural",
   "rate": "-4%",
   "pitch": "+2Hz",
-  "count": 300,
+  "count": 304,
   "clips": {
     "stop_albachten": {
       "file": "stop_albachten.mp3",
@@ -1088,6 +1088,14 @@
       "file": "rain_off.mp3",
       "text": "Der Regen ist vorbei."
     },
+    "snowfall_on": {
+      "file": "snowfall_on.mp3",
+      "text": "Es schneit! Scheibenwischer an."
+    },
+    "snowfall_off": {
+      "file": "snowfall_off.mp3",
+      "text": "Jetzt fallen nur noch ein paar Flocken."
+    },
     "cam_chase": {
       "file": "cam_chase.mp3",
       "text": "Von hinten."
@@ -1124,6 +1132,10 @@
       "file": "garbage_truck.mp3",
       "text": "Schau mal, das Müllauto!"
     },
+    "snow_plough": {
+      "file": "snow_plough.mp3",
+      "text": "Schau mal, der Schneepflug macht die Straße frei!"
+    },
     "hint_gas": {
       "file": "hint_gas.mp3",
       "text": "Drück auf das grüne Gaspedal!"
@@ -1143,6 +1155,10 @@
     "style_realistic": {
       "file": "style_realistic.mp3",
       "text": "Realistische Bus-Welt!"
+    },
+    "style_snow": {
+      "file": "style_snow.mp3",
+      "text": "Schneewelt! Alles ist weiß."
     },
     "mode_2d": {
       "file": "mode_2d.mp3",
@@ -1477,6 +1493,8 @@
     "Guten Morgen!": "night_off",
     "Es regnet! Scheibenwischer an.": "rain_on",
     "Der Regen ist vorbei.": "rain_off",
+    "Es schneit! Scheibenwischer an.": "snowfall_on",
+    "Jetzt fallen nur noch ein paar Flocken.": "snowfall_off",
     "Von hinten.": "cam_chase",
     "Von der Seite.": "cam_side",
     "Du bist der Busfahrer!": "cam_cockpit",
@@ -1486,11 +1504,13 @@
     "Schau mal, ein Rettungswagen kommt!": "siren_ambulance",
     "Schau mal, die Polizei kommt!": "siren_police",
     "Schau mal, das Müllauto!": "garbage_truck",
+    "Schau mal, der Schneepflug macht die Straße frei!": "snow_plough",
     "Drück auf das grüne Gaspedal!": "hint_gas",
     "Drück auf den gelben Knopf, dann gehen die Türen auf!": "hint_doors",
     "Jetzt bremsen!": "hint_brake",
     "Bilderbuch-Welt!": "style_storybook",
     "Realistische Bus-Welt!": "style_realistic",
+    "Schneewelt! Alles ist weiß.": "style_snow",
     "Zwei-D-Fahrt!": "mode_2d",
     "Drei-D-Fahrt!": "mode_3d",
     "Zurück ins Bus-Depot!": "mode_depot",

@@ -3,15 +3,17 @@
  * (and, for the evening, a second one with only the lit windows) and only copied afterwards.
  * Picture book: the painted houses from public/assets, everything else gets an ink outline and paper.
  * Realistic: brick and roof textures, shadows under the eaves, reflections in the windows.
+ * Winter: the snowy paintings; whatever is drawn gets white roofs and crowns and a layer of snow on every top edge.
  * Units: centimetres, ground at y = 0, centred on x = 0.
  */
 import { circle, fillRR, FONT, makeCanvas, poly, rr, shade, vGrad } from './draw2d.js';
 import { makeRng } from './rng.js';
 import { image, pattern } from './assets.js';
-import { LOOK_2D } from './visualStyle.js';
+import { isPainted, isWinter, LOOK_2D } from './visualStyle.js';
 import { WIMMEL } from './wimmelData.js';
 
 let real = false; // style and size of the sprite that is being painted right now
+let winter = false;
 let ppcm = 1;
 
 /** Multiplies a neutral texture onto the current clip. */
@@ -119,6 +121,7 @@ function door(g, x, w, h, color) {
 }
 
 function tiles(g, pts, color) {
+  if (winter) color = '#e9f0f9';
   poly(g, pts, color);
   g.save();
   g.beginPath();
@@ -131,7 +134,7 @@ function tiles(g, pts, color) {
   const x0 = Math.min(...xs);
   const textured = texture(g, 'tex-roof-n', x0, top, Math.max(...xs) - x0, bot - top, 330);
   for (let y = textured ? bot : top; y < bot; y += 15) {
-    g.fillStyle = 'rgba(0,0,0,.16)';
+    g.fillStyle = winter ? 'rgba(120,150,196,.16)' : 'rgba(0,0,0,.16)';
     g.fillRect(Math.min(...xs), y, Math.max(...xs) - Math.min(...xs), 3);
   }
   g.fillStyle = vGrad(g, top, bot, 'rgba(255,255,255,.16)', 'rgba(0,0,0,.12)');
@@ -148,7 +151,9 @@ const sign = (g, text, x, y, w, h, bg, fg, size) => {
   g.fillText(text, x, y + 2, w - 14);
 };
 
+const FROST = ['#8fa6b8', '#c6d6e4', '#f8fbff'];
 function tree(g, x, h, seed, greens = ['#2f7a35', '#4c9e42', '#76bd55']) {
+  if (winter) greens = FROST;
   const rnd = makeRng(seed);
   poly(g, [[x - 15, 0], [x - 9, -h * 0.55], [x + 9, -h * 0.55], [x + 17, 0]], '#6e5138');
   g.strokeStyle = '#6e5138';
@@ -183,6 +188,7 @@ function tree(g, x, h, seed, greens = ['#2f7a35', '#4c9e42', '#76bd55']) {
 }
 
 function hedge(g, x0, x1, h, color = '#3c8a3b') {
+  if (winter) color = '#8fa9b8';
   fillRR(g, x0, -h, x1 - x0, h + 4, 12, color);
   const rnd = makeRng(Math.round(x0 + x1 * 3 + 5000));
   for (let x = x0 + 8; x < x1 - 4; x += 9) circle(g, x, -h + 3 + rnd() * h * 0.6, 7 + rnd() * 5, rnd() > 0.5 ? shade(color, 0.14) : shade(color, -0.1));
@@ -531,7 +537,8 @@ const LANDMARKS = {
 const SIZE = {
   gable: [9.6, 9.4], eaves: [10.2, 8.4], plaster: [9, 8.6], flats: [10.4, 11.8], market: [9.6, 10.6],
   church: [13.6, 19], hbf: [20, 8.6], idenbrock: [16.2, 6.4], school: [17, 6.8], charger: [13.6, 6], bakery: [9.6, 8], station: [13, 7], park: [15.4, 9.2],
-  tree1: [6, 8], tree2: [6.6, 8.6], tree3: [5.4, 7], bush: [3.6, 1.6], lamp: [2.6, 7], bikes: [4.4, 1.5]
+  tree1: [6, 8], tree2: [6.6, 8.6], tree3: [5.4, 7], bush: [3.6, 1.6], lamp: [2.6, 7], bikes: [4.4, 1.5],
+  snowman: [2.5, 2.7], fir: [4, 6], sledge: [3, 1.7], heap: [4.4, 1.3]
 };
 
 const SMALL = {
@@ -539,8 +546,11 @@ const SMALL = {
   tree2: (g) => tree(g, 0, 800, 11, ['#3c7d2c', '#62a63c', '#96cc58']),
   tree3: (g) => tree(g, 0, 640, 17, ['#2a6f45', '#3f9058', '#69b477']),
   bush(g) {
-    [[-90, 48, '#3c8a3b'], [-40, 66, '#4a9a45'], [20, 58, '#3c8a3b'], [80, 46, '#4a9a45']].forEach(([x, r, c]) => circle(g, x, -r * 0.7, r, c));
-    for (let i = 0; i < 12; i++) circle(g, -120 + i * 21, -26 - ((i * 37) % 58), 6.5, ['#ff8fa5', '#ffffff', '#ffcf33'][i % 3]);
+    const [a, b] = winter ? ['#93aabd', '#b5c8d8'] : ['#3c8a3b', '#4a9a45'];
+    [[-90, 48, a], [-40, 66, b], [20, 58, a], [80, 46, b]].forEach(([x, r, c]) => circle(g, x, -r * 0.7, r, c));
+    // In winter only red berries are left
+    if (winter) for (let i = 0; i < 9; i++) circle(g, -112 + i * 27, -20 - ((i * 37) % 40), 5, '#d8342a');
+    else for (let i = 0; i < 12; i++) circle(g, -120 + i * 21, -26 - ((i * 37) % 58), 6.5, ['#ff8fa5', '#ffffff', '#ffcf33'][i % 3]);
   },
   lamp(g, l) {
     g.fillStyle = '#3a4650';
@@ -549,6 +559,105 @@ const SMALL = {
     g.fillRect(-7, -650, 100, 11);
     fillRR(g, 52, -648, 62, 15, 6, '#56636e');
     fillRR(l, 56, -636, 54, 9, 4, '#fff1c0');
+  },
+  snowman(g) {
+    const ball = (y, r) => {
+      circle(g, 0, y, r, '#cfdcec');
+      circle(g, -r * 0.08, y - r * 0.08, r * 0.9, '#fbfdff');
+    };
+    g.strokeStyle = '#6e4a2c';
+    g.lineWidth = 7;
+    g.lineCap = 'round';
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(s * 30, -120);
+      g.lineTo(s * 92, -158);
+      g.moveTo(s * 74, -147);
+      g.lineTo(s * 84, -176);
+      g.stroke();
+    }
+    ball(-48, 54);
+    ball(-116, 42);
+    ball(-172, 31);
+    for (const y of [-130, -112, -94]) circle(g, 0, y, 4.5, '#2a2f38');
+    for (const x of [-11, 11]) circle(g, x, -179, 4.2, '#20252d');
+    for (let i = -2; i <= 2; i++) circle(g, i * 6, -158 - Math.abs(i) * 1.8, 2.1, '#20252d');
+    poly(g, [[-3, -173], [30, -166], [-2, -164]], '#ff8a1e');
+    // Scarf and hat
+    fillRR(g, -31, -152, 62, 13, 6, '#e2452f');
+    fillRR(g, 10, -146, 15, 40, 5, '#c93424');
+    fillRR(g, -38, -206, 76, 9, 4, '#27313c');
+    fillRR(g, -25, -244, 50, 42, 6, '#27313c');
+    fillRR(g, -25, -214, 50, 9, 2, '#e2452f');
+  },
+  fir(g, l) {
+    fillRR(g, -13, -50, 26, 50, 4, '#6e4a2c');
+    const rnd = makeRng(8);
+    for (const [y, w, h] of [[-36, 165, 210], [-170, 132, 185], [-292, 98, 160], [-400, 62, 135]]) {
+      const branches = (dy, k, colour) => {
+        g.fillStyle = colour;
+        g.beginPath();
+        g.moveTo(0, y - h + dy);
+        g.quadraticCurveTo(w * 0.4 * k, y - h * 0.45 + dy, w * k, y + dy);
+        for (let i = 1; i <= 8; i++) g.quadraticCurveTo(w * k * (1 - (i - 0.5) / 4), y + dy + (i % 2 ? 20 : 12) * k, w * k * (1 - i / 4), y + dy);
+        g.quadraticCurveTo(-w * 0.4 * k, y - h * 0.45 + dy, 0, y - h + dy);
+        g.fill();
+      };
+      branches(0, 1, '#2f7350');
+      branches(-24, 0.86, '#c3d5e6');
+      branches(-32, 0.8, '#f8fbff');
+      // Fairy lights hang along the branches; at night they shine
+      for (let i = 0; i < 6; i++) {
+        const u = (i + 0.5) / 6;
+        const [x, yy] = [w * (u * 1.7 - 0.85), y - 14 + Math.sin(u * Math.PI) * 14 + rnd() * 6];
+        const colour = ['#ffd23c', '#ff5a4a', '#5ac8ff', '#7be07a'][(i + Math.round(w)) % 4];
+        circle(g, x, yy, 8, colour);
+        circle(l, x, yy, 26, `${colour}44`);
+        circle(l, x, yy, 9, colour);
+      }
+    }
+    const star = (c) => poly(c, Array.from({ length: 10 }, (_, i) => [Math.sin(i * 0.6283) * (i % 2 ? 12 : 28), -546 - Math.cos(i * 0.6283) * (i % 2 ? 12 : 28)]), '#ffd23c');
+    circle(l, 0, -546, 48, '#ffd23c44');
+    star(g);
+    star(l);
+  },
+  sledge(g) {
+    g.strokeStyle = '#a8713d';
+    g.lineWidth = 10;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-100, -8);
+    g.lineTo(70, -8);
+    g.quadraticCurveTo(112, -8, 104, -52);
+    for (const x of [-70, 40]) {
+      g.moveTo(x, -10);
+      g.lineTo(x + 6, -44);
+    }
+    g.stroke();
+    fillRR(g, -104, -58, 196, 15, 5, '#d8342a');
+    g.strokeStyle = '#59626c';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(104, -52);
+    g.quadraticCurveTo(140, -20, 128, -4);
+    g.stroke();
+    // Three big snowballs to take home
+    for (const [x, y, r] of [[-62, -84, 27], [-8, -84, 27], [-34, -124, 25]]) {
+      circle(g, x, y, r, '#cfdcec');
+      circle(g, x - 3, y - 3, r * 0.88, '#fbfdff');
+    }
+  },
+  heap(g) {
+    for (const [x, r] of [[-130, 60], [-60, 84], [20, 98], [100, 70], [150, 46]]) {
+      g.fillStyle = '#cbd9ea';
+      g.beginPath();
+      g.ellipse(x, 0, r, r, 0, Math.PI, 0);
+      g.fill();
+      g.fillStyle = '#fafcff';
+      g.beginPath();
+      g.ellipse(x - 5, 0, r * 0.88, r * 0.92, 0, Math.PI, 0);
+      g.fill();
+    }
   },
   bikes(g) {
     ['#1b7fd1', '#e2452f', '#2f8f57'].forEach((c, i) => {
@@ -585,12 +694,14 @@ const PAINTED = {
   gable: 'house-brick', eaves: 'house-plaster', plaster: 'house-plaster', church: 'church', hbf: 'hbf',
   idenbrock: 'idenbrock', school: 'school', bakery: 'bakery', park: 'park'
 };
+/** The picture of a house: in winter the one with snow on its roof. */
+export const painting = (name, style) => `${isWinter(style) ? 'snow' : 'wimmel'}-${name}`;
 const WIDER = { gable: 1.12, eaves: 1.02, plaster: 1.08, church: 1.16, bakery: 1.06 }; // paving and hedges stick out
 /** Houses in a row must not look like copies: a wash of colour. Signs are only on landmarks, which keep theirs. */
 const WASH = ['rgba(255,255,255,0)', 'rgba(255,214,150,.42)', 'rgba(196,214,235,.5)'];
 
-function paintedSprite(kind, name, pxm, variant, lights) {
-  const pic = image(`wimmel-${name}${lights ? '-lit' : ''}`);
+function paintedSprite(kind, name, pxm, variant, lights, style) {
+  const pic = image(lights ? `wimmel-${name}-lit` : painting(name, style));
   if (!pic) return null;
   const { w, h, ground } = WIMMEL[name];
   const pw = SIZE[kind][0] * (WIDER[kind] || 1) * pxm;
@@ -639,6 +750,26 @@ export function inked(canvas, width, { ink, wash = 'rgba(255,232,196,.5)' } = {}
   return canvas;
 }
 
+const SNOWY = ['snowman', 'fir', 'sledge', 'heap']; // white enough as they are
+/** Snow, `t` pixels thick, on everything that faces the sky: the silhouette minus the silhouette moved down. */
+function snowOn(canvas, t) {
+  const g = canvas.getContext('2d');
+  g.save();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  for (const [colour, k] of [['#b9cbe3', 1.35], ['#fafcff', 1]]) {
+    const layer = makeCanvas(canvas.width, canvas.height);
+    const l = layer.getContext('2d');
+    l.drawImage(canvas, 0, 0);
+    l.globalCompositeOperation = 'destination-out';
+    l.drawImage(canvas, 0, Math.max(1, t * k));
+    l.globalCompositeOperation = 'source-in';
+    l.fillStyle = colour;
+    l.fillRect(0, 0, layer.width, layer.height);
+    g.drawImage(layer, 0, 0);
+  }
+  g.restore();
+}
+
 // ---------------------------------------------------------------- sprite store
 
 const MAX_BYTES = 72 * 1024 * 1024;
@@ -651,8 +782,8 @@ const nowhere = typeof document === 'undefined' ? null : makeCanvas(1, 1).getCon
  * Returns { canvas, base }: `base` = pixels below the ground line.
  */
 export function getSprite(kind, pxm, { variant = 0, lights = false, style = 'storybook' } = {}) {
-  const name = style === 'storybook' ? PAINTED[kind] : null;
-  const ready = name ? Boolean(image(`wimmel-${name}`)) : style === 'realistic' && Boolean(image('tex-brick-n') && image('tex-roof-n'));
+  const name = isPainted(style) ? PAINTED[kind] : null;
+  const ready = name ? Boolean(image(painting(name, style))) : style === 'realistic' && Boolean(image('tex-brick-n') && image('tex-roof-n'));
   const key = `${style}_${kind}_${variant}_${pxm.toFixed(1)}_${lights}_${ready}`;
   let sprite = cache.get(key);
   if (sprite) {
@@ -660,7 +791,7 @@ export function getSprite(kind, pxm, { variant = 0, lights = false, style = 'sto
     cache.set(key, sprite);
     return sprite;
   }
-  sprite = (ready && name && paintedSprite(kind, name, pxm, variant, lights)) || drawnSprite(kind, pxm, variant, lights, style);
+  sprite = (ready && name && paintedSprite(kind, name, pxm, variant, lights, style)) || drawnSprite(kind, pxm, variant, lights, style);
   // The night picture may still be on its way: then this one is only good for now.
   if (name && ready && lights && WIMMEL[name].lit && !image(`wimmel-${name}-lit`)) return { canvas: makeCanvas(1, 1), base: 0 };
   sprite.bytes = sprite.canvas.width * sprite.canvas.height * 4;
@@ -681,12 +812,14 @@ function drawnSprite(kind, pxm, variant, lights, style) {
   g.translate(canvas.width / 2, canvas.height - 0.1 * pxm);
   g.scale(pxm / 100, pxm / 100);
   real = style === 'realistic';
+  winter = isWinter(style);
   ppcm = pxm / 100;
   const paint = HOUSES[kind] || LANDMARKS[kind] || SMALL[kind];
   if (lights) paint(nowhere, g, variant);
   else {
     paint(g, nowhere, variant);
-    if (!real) inked(canvas, Math.max(0.8, (LOOK_2D.storybook.inkWidth * pxm) / 100), LOOK_2D.storybook);
+    if (winter && !SNOWY.includes(kind)) snowOn(canvas, (kind === 'lamp' || kind === 'bikes' ? 0.07 : 0.2) * pxm);
+    if (!real) inked(canvas, Math.max(0.8, (LOOK_2D[style].inkWidth * pxm) / 100), LOOK_2D[style]);
   }
   return { canvas, base: 0.1 * pxm };
 }

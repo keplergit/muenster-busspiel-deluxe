@@ -5,7 +5,7 @@
 import { pattern } from './assets.js';
 import { circle, makeCanvas, vGrad } from './draw2d.js';
 import { makeRng } from './rng.js';
-import { LOOK_2D } from './visualStyle.js';
+import { isWinter, LOOK_2D } from './visualStyle.js';
 
 export const TILE_M = 24;
 let tile = null;
@@ -21,6 +21,7 @@ export function groundTile({ style, rain, pxm, deep, Y, ready }) {
   const W = canvas.width;
   const look = LOOK_2D[style];
   const real = style === 'realistic';
+  const winter = isWinter(style);
   const rnd = makeRng(real ? 41 : 17);
   const y = (m) => (top - m) * vm;
   const box = (from, to) => [0, y(to), W, y(from) - y(to) + 0.5];
@@ -110,6 +111,8 @@ export function groundTile({ style, rain, pxm, deep, Y, ready }) {
     g.strokeStyle = 'rgba(150,152,155,.35)';
     g.stroke();
     specks(Y.farKerb + 0.02, Y.farKerb + 0.42, 500, 0.02, ['rgba(255,220,200,.12)', 'rgba(0,0,0,.14)']);
+  } else if (winter) {
+    snowFloor({ g, W, y, Y, pxm, vm, rnd, blots, top });
   } else {
     blots(Y.farWalk + 0.2, top, 40, ['rgba(255,240,150,.12)', 'rgba(60,130,60,.10)']);
     blots(Y.road + 0.1, Y.farKerb - 0.2, 46, ['rgba(255,240,220,.07)', 'rgba(60,50,80,.06)']);
@@ -158,6 +161,7 @@ export function groundTile({ style, rain, pxm, deep, Y, ready }) {
   g.moveTo(0, y(0.55));
   g.lineTo(W, y(0.55));
   g.stroke();
+  if (winter) footprints({ g, y, Y, pxm, vm, rnd });
   // Red bricks of the cycle path, two rows; kerb stones of 1 m
   g.strokeStyle = real ? 'rgba(50,12,6,.3)' : 'rgba(120,40,24,.32)';
   g.beginPath();
@@ -193,7 +197,7 @@ export function groundTile({ style, rain, pxm, deep, Y, ready }) {
       g.stroke();
     }
   }
-  if (rain) {
+  if (rain && !winter) {
     // Puddles mirror the sky
     for (let i = 0; i < 7; i++) {
       const x = ((i + rnd() * 0.6) / 7) * W;
@@ -213,4 +217,69 @@ export function groundTile({ style, rain, pxm, deep, Y, ready }) {
   }
   tile = { key, canvas, top, bottom: look.walk };
   return tile;
+}
+
+/** Snow on road, cycle paths and meadow. The wheels keep their tracks free, so everybody sees where the road is. */
+function snowFloor({ g, W, y, Y, pxm, vm, rnd, blots, top }) {
+  blots(Y.farWalk + 0.2, top, 40, ['rgba(150,178,216,.16)', 'rgba(255,255,255,.5)', 'rgba(255,236,206,.14)']);
+  // Bands of trodden snow between the tracks, with wavy edges that meet at the seam
+  const band = (m, half, colour, seed) => {
+    const wave = (t, k) => (Math.sin(t * Math.PI * 2 * 5 + seed) * 0.5 + Math.sin(t * Math.PI * 2 * 13 + seed * 3 + k) * 0.35 + Math.sin(t * Math.PI * 2 * 29 + k * 2) * 0.2) * 0.075;
+    g.fillStyle = colour;
+    g.beginPath();
+    const n = 160;
+    for (let i = 0; i <= n; i++) g[i ? 'lineTo' : 'moveTo']((i / n) * W, y(m + half + wave(i / n, 1)));
+    for (let i = n; i >= 0; i--) g.lineTo((i / n) * W, y(m - half + wave(i / n, 4)));
+    g.fill();
+  };
+  for (const [m, half] of [[Y.road + 0.1, 0.17], [3.0, 0.16], [3.95, 0.34], [4.76, 0.14], [Y.farKerb - 0.2, 0.13]]) {
+    band(m, half + 0.045, 'rgba(176,194,220,.75)', m * 7);
+    band(m + 0.02, half, 'rgba(247,250,254,.92)', m * 7);
+  }
+  // The cycle paths are half swept
+  blots(Y.bike + 0.02, Y.kerb, 30, ['rgba(250,252,255,.8)', 'rgba(226,236,248,.7)']);
+  blots(Y.farKerb + 0.04, Y.farKerb + 0.4, 16, ['rgba(250,252,255,.75)', 'rgba(226,236,248,.6)']);
+  band(Y.kerb - 0.02, 0.1, '#fafcff', 3);
+  // Last tufts of grass look out of the snow, and there it glitters
+  for (let i = 0; i < 26; i++) {
+    const x = pxm * 0.3 + rnd() * (W - pxm * 0.6);
+    const at = y(Y.farWalk + 0.25 + rnd() * 1.1);
+    g.strokeStyle = 'rgba(134,140,104,.75)';
+    g.lineWidth = Math.max(1, pxm * 0.028);
+    g.beginPath();
+    for (const d of [-0.07, 0, 0.07]) {
+      g.moveTo(x, at);
+      g.lineTo(x + d * pxm, at - pxm * (0.1 + rnd() * 0.07));
+    }
+    g.stroke();
+  }
+  for (let i = 0; i < 60; i++) circle(g, rnd() * W, y(Y.farWalk + 0.15 + rnd() * 1.3), Math.max(0.8, pxm * 0.02), '#ffffff');
+}
+
+/** Boots and birds have walked along the pavement. */
+function footprints({ g, y, Y, pxm, vm, rnd }) {
+  const mark = (x, m, r) => {
+    g.fillStyle = 'rgba(122,146,186,.42)';
+    g.beginPath();
+    g.ellipse(x * pxm, y(m), r * pxm, r * 0.42 * vm, 0, 0, 7);
+    g.fill();
+  };
+  for (const [m, from, to, step] of [[0.86, 0.4, 23.6, 0.62], [0.2, 3, 17, 0.55]]) {
+    for (let x = from, i = 0; x < to; x += step, i++) {
+      const line = m + Math.sin(x * 0.52) * 0.09 + (i % 2 ? 0.055 : -0.055);
+      mark(x, line, 0.1);
+      mark(x - 0.13, line, 0.055);
+    }
+  }
+  g.strokeStyle = 'rgba(110,134,176,.55)';
+  g.lineWidth = Math.max(1, pxm * 0.02);
+  g.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const [x, m] = [(18.4 + i * 0.27) * pxm, 0.34 + Math.sin(i * 0.7) * 0.1 + rnd() * 0.03];
+    for (const d of [-0.045, 0, 0.045]) {
+      g.moveTo(x, y(m));
+      g.lineTo(x + 0.09 * pxm, y(m + d));
+    }
+  }
+  g.stroke();
 }

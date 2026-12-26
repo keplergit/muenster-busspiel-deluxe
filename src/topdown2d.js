@@ -8,8 +8,8 @@ import { liveryById } from './liveries.js';
 import { personById, WALKER_GROUPS } from './people.js';
 import { circle, fillRR, FONT, glow, makeCanvas, poly, shade } from './draw2d.js';
 import { image, pattern } from './assets.js';
-import { getSprite, spriteWidth } from './scenery2d.js';
-import { LOOK_2D } from './visualStyle.js';
+import { getSprite, painting, spriteWidth } from './scenery2d.js';
+import { isPainted, isWinter, LOOK_2D } from './visualStyle.js';
 import { clamp, damp, hash32, lerp, makeRng } from './rng.js';
 
 const LANDMARK_LABEL = {
@@ -19,6 +19,7 @@ const PAINTED = { church: 'church', hbf: 'hbf', idenbrock: 'idenbrock', school: 
 const treeCache = new Map();
 let style = 'storybook';
 const real = () => style === 'realistic';
+const winter = () => isWinter(style);
 
 /** One round tree crown from above, painted once. */
 function treeSprite(kind, scale) {
@@ -29,7 +30,7 @@ function treeSprite(kind, scale) {
     g.scale(scale, scale);
     g.translate(3.5, 3.5);
     const rnd = makeRng(kind * 97 + 5);
-    const greens = [['#2f7a35', '#4c9e42', '#76bd55'], ['#3c7d2c', '#62a63c', '#96cc58'], ['#2a6f45', '#3f9058', '#69b477']][kind % 3];
+    const greens = winter() ? [['#93a9bb', '#cfdce8', '#fbfdff'], ['#89a2b6', '#c5d5e4', '#f7faff'], ['#9aaebd', '#d6e1eb', '#ffffff']][kind % 3] : [['#2f7a35', '#4c9e42', '#76bd55'], ['#3c7d2c', '#62a63c', '#96cc58'], ['#2a6f45', '#3f9058', '#69b477']][kind % 3];
     glow(g, 0.45, 0.55, 3.1, '15,30,20', real() ? 0.85 : 0.62);
     if (real()) {
       // Many small leaves, lit from the upper left
@@ -43,7 +44,7 @@ function treeSprite(kind, scale) {
       treeCache.set(key, c);
       return c;
     }
-    circle(g, 0, 0, 2.86, LOOK_2D.storybook.ink);
+    circle(g, 0, 0, 2.86, LOOK_2D[style].ink);
     circle(g, 0, 0, 2.74, greens[0]);
     greens.forEach((col, layer) => {
       for (let i = 0; i < 15; i++) {
@@ -174,7 +175,8 @@ export class TopDown {
       ctx.fillStyle = 'rgba(255,255,255,.055)';
       for (let k = Math.floor((cam.x - reach) / 8); k <= (cam.x + reach) / 8; k++) if (k % 2) ctx.fillRect(k * 8, cam.z - reach, 8, reach * 2);
     }
-    if (!real()) this._flowers(ctx, cam, reach);
+    if (winter()) this._drifts(ctx, cam, reach);
+    else if (!real()) this._flowers(ctx, cam, reach);
 
     this._road(ctx, track, cam, reach);
     const { trees, houses } = decorate(track, tripToS(track, state.tripM, reversed));
@@ -185,6 +187,10 @@ export class TopDown {
       const p = sampleTrack(track, s);
       if (!visible(p.x, p.z)) return;
       this._at(ctx, p.x, p.z, Math.atan2(p.tz, p.tx), () => {
+        if (winter()) { // swept clean
+          ctx.fillStyle = '#7f858f';
+          ctx.fillRect(-2.3, -ROAD.half, 4.6, ROAD.half * 2);
+        }
         ctx.fillStyle = '#f4f3ec';
         for (let y = -4.8; y <= 4.8; y += 1.2) ctx.fillRect(-1.7, y - 0.3, 3.4, 0.6);
       });
@@ -214,8 +220,18 @@ export class TopDown {
     this._bus(ctx, here, pose);
     this._actors(ctx, here);
 
-    for (const t of trees) {
+    for (const [i, t] of trees.entries()) {
       if (!visible(t.x, t.z)) continue;
+      if (winter() && i % 7 === 3) { // a snowman, upright like the painted houses
+        const { canvas, base } = getSprite('snowman', Math.round(scale * 1.3), { style });
+        const [w, h] = [canvas.width / scale, canvas.height / scale];
+        ctx.fillStyle = 'rgba(70,96,150,.25)';
+        ctx.beginPath();
+        ctx.ellipse(t.x + 0.3, t.z + 1.2, 1.1, 0.45, 0, 0, 7);
+        ctx.fill();
+        ctx.drawImage(canvas, t.x - w / 2, t.z + 1.3 - h + base / scale, w, h);
+        continue;
+      }
       const img = treeSprite(t.kind, Math.round(scale));
       const size = 7 * t.r;
       ctx.drawImage(img, t.x - size / 2, t.z - size / 2, size, size);
@@ -289,9 +305,37 @@ export class TopDown {
       line(ROAD.half * 1.0, 'rgba(0,0,0,.13)');
       line(ROAD.half * 1.0 - 1.4, asphalt);
     }
+    if (winter()) {
+      // Snow between the tracks of the wheels
+      for (const [w, colour] of [[ROAD.half * 2, '#f1f5fa'], [8.7, asphalt], [6.5, '#f1f5fa'], [4.5, asphalt], [2.3, '#e9eff7']]) line(w, colour);
+    }
     ctx.setLineDash([3, 3]);
-    line(0.22, look.line);
+    line(winter() ? 0.3 : 0.22, winter() ? '#8f9db3' : look.line);
     ctx.setLineDash([]);
+  }
+
+  /** Soft hollows in the snow, and the tracks of a hare here and there. */
+  _drifts(ctx, cam, reach) {
+    const step = 9;
+    for (let i = Math.floor((cam.x - reach) / step); i <= (cam.x + reach) / step; i++) {
+      for (let j = Math.floor((cam.z - reach) / step); j <= (cam.z + reach) / step; j++) {
+        const h = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0;
+        const x = (i + ((h >>> 3) % 100) / 100) * step;
+        const z = (j + ((h >>> 11) % 100) / 100) * step;
+        ctx.fillStyle = h % 2 ? 'rgba(150,178,216,.17)' : 'rgba(255,255,255,.7)';
+        ctx.beginPath();
+        ctx.ellipse(x, z, 3.6, 1.7, (h % 6) / 2, 0, 7);
+        ctx.fill();
+        if (h % 5) continue;
+        const a = (h % 63) / 10;
+        for (let q = 0; q < 6; q++) {
+          for (const [dx, dy] of [[0.24, 0.12], [0.24, -0.12], [0, 0.05], [-0.2, -0.05]]) {
+            const [u, v] = [q * 0.95 + dx, dy];
+            circle(ctx, x + Math.cos(a) * u - Math.sin(a) * v, z + Math.sin(a) * u + Math.cos(a) * v, 0.08, 'rgba(112,138,182,.6)');
+          }
+        }
+      }
+    }
   }
 
   /** Dabs of colour and tufts on the painted lawn: the same place always looks the same. */
@@ -323,12 +367,12 @@ export class TopDown {
 
   /** A painted front, upright like in a children's town map. `z` = middle of its place. Returns false without a picture. */
   _front(ctx, kind, x, z, scale, variant, k = 1) {
-    if (style !== 'storybook') return false;
+    if (!isPainted(style)) return false;
     const wide = spriteWidth(kind) * k;
     const { canvas, base } = getSprite(kind, Math.round(scale * k * 2) / 2, { variant, style });
     const w = canvas.width / scale;
     const h = canvas.height / scale;
-    ctx.fillStyle = 'rgba(60,70,40,.2)';
+    ctx.fillStyle = winter() ? 'rgba(70,96,150,.2)' : 'rgba(60,70,40,.2)';
     ctx.beginPath();
     ctx.ellipse(x + 0.6, z + 3.2, wide * 0.52, 2.2, 0, 0, 7);
     ctx.fill();
@@ -341,8 +385,8 @@ export class TopDown {
   _house(ctx, h, scale) {
     if (this._front(ctx, h.h % 2 ? 'gable' : 'plaster', h.x, h.z, scale, (h.h >>> 4) % 3)) return;
     this._at(ctx, h.x, h.z, h.a, () => {
-      const roof = ['#a83d26', '#5c3a32', '#47525e', '#b8663f'][h.h % 4];
-      fillRR(ctx, -6.4, -6.2, 12.8, 12.4, 1, real() ? 'rgba(120,160,80,.35)' : '#8cc96c');
+      const roof = winter() ? '#eaf1f9' : ['#a83d26', '#5c3a32', '#47525e', '#b8663f'][h.h % 4];
+      fillRR(ctx, -6.4, -6.2, 12.8, 12.4, 1, real() ? 'rgba(120,160,80,.35)' : winter() ? '#e4edf7' : '#8cc96c');
       if (real()) {
         ctx.strokeStyle = '#3f5f34'; // hedge round the garden
         ctx.lineWidth = 0.5;
@@ -383,14 +427,15 @@ export class TopDown {
     const { x, z, a } = st.lm;
     const text = LANDMARK_LABEL[st.landmark];
     const picture = PAINTED[st.landmark];
-    if (style === 'storybook' && picture && image(`wimmel-${picture}`)) {
+    if (isPainted(style) && picture && image(painting(picture, style))) {
       this._front(ctx, st.landmark, x, z + 1.5, scale, 0, 0.95);
       if (text) this._label(ctx, x, z + 6.4, text, '#fffaf0', '#17324d', 1.35);
       return;
     }
     if (st.landmark === 'residential' && this._front(ctx, 'gable', x, z, scale, 0)) return;
     this._at(ctx, x, z, a, () => {
-      const box = (px, pz, w, d, col) => {
+      const box = (px, pz, w, d, colour) => {
+        const col = winter() ? '#e6eef7' : colour;
         ctx.fillStyle = 'rgba(15,30,20,.28)';
         ctx.fillRect(px - w / 2 + 0.9, pz - d / 2 + 0.9, w, d);
         ctx.fillStyle = shade(col, 0.1);
@@ -425,7 +470,7 @@ export class TopDown {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(-9, 7.5, 17, 0.45);
       } else if (st.landmark === 'park') {
-        fillRR(ctx, -10, -7, 20, 14, 2, '#8cc96c');
+        fillRR(ctx, -10, -7, 20, 14, 2, winter() ? '#eef4fb' : '#8cc96c');
         ctx.fillStyle = '#6fc3e6';
         ctx.beginPath();
         ctx.ellipse(-4.5, 1, 4, 3, 0.2, 0, 7);
@@ -471,7 +516,7 @@ export class TopDown {
       ctx.fillStyle = 'rgba(255,255,255,.75)';
       ctx.fillRect(-7, 5.1, 14, 0.2);
       fillRR(ctx, -6.6, 8.1, 4.6, 1.9, 0.3, '#34424f');
-      fillRR(ctx, -6.3, 8.35, 4, 1.4, 0.3, '#6bb04f');
+      fillRR(ctx, -6.3, 8.35, 4, 1.4, 0.3, winter() ? '#f7faff' : '#6bb04f');
       getWaiting(st.idx).forEach((who, i) => dot(ctx, 1.4 + i * 1.25, 8.4, who, Math.sin(state.time * 3 + i) * 0.06));
     });
     const hx = p.x + p.rx * 8.7 + p.tx * 6.6;
@@ -670,7 +715,7 @@ function vehicle(ctx, v) {
   const len = VEHICLE_LENGTH[v.type];
   const small = v.type === 'car' || v.type === 'police';
   const w = small ? 1.85 : 2.5;
-  const col = { fire: '#e0291c', ambulance: '#ffffff', police: '#e6ebef', garbage: '#ef7d17', bus: '#0a66b7' }[v.type] || v.color;
+  const col = { fire: '#e0291c', ambulance: '#ffffff', police: '#e6ebef', garbage: '#ef7d17', plough: '#f09a1c', bus: '#0a66b7' }[v.type] || v.color;
   fillRR(ctx, -len / 2 + 0.35, -w / 2 + 0.35, len, w, 0.4, 'rgba(15,25,40,.3)');
   fillRR(ctx, -len / 2, -w / 2, len, w, small ? 0.6 : 0.35, col);
   if (small) {
@@ -680,6 +725,17 @@ function vehicle(ctx, v) {
     fillRR(ctx, len / 2 - 0.75, -w * 0.42, 0.5, w * 0.84, 0.15, '#22303c');
     if (v.type === 'truck') fillRR(ctx, -len / 2, -w / 2, len * 0.72, w, 0.15, '#eef2f5');
     else fillRR(ctx, -len / 2 + 0.3, -w * 0.4, len - 1.6, w * 0.8, 0.25, v.type === 'bus' ? '#f3f6f9' : shade(col, 0.14));
+  }
+  if (v.type === 'plough') {
+    fillRR(ctx, -len / 2 + 0.3, -1, len * 0.56, 2, 0.2, '#c9b48f');
+    ctx.fillStyle = '#e2452f';
+    ctx.beginPath(); // the blade stands at an angle, the snow flies to the side
+    ctx.moveTo(len / 2, -1.6);
+    ctx.lineTo(len / 2 + 0.45, -1.6);
+    ctx.lineTo(len / 2 - 0.05, 1.7);
+    ctx.lineTo(len / 2 - 0.5, 1.7);
+    ctx.fill();
+    for (let i = 0; i < 5; i++) circle(ctx, len / 2 + 0.55 - i * 0.12, -1.3 + i * 0.75, 0.42, '#fbfdff');
   }
   if (v.type === 'fire') {
     ctx.strokeStyle = '#dfe6ec';
@@ -700,7 +756,7 @@ function vehicle(ctx, v) {
     ctx.fillRect(-1.6, -0.2, 1.6, 0.4);
     ctx.fillRect(-1, -0.8, 0.4, 1.6);
   }
-  if (v.isEmergency || v.type === 'garbage') {
+  if (v.isEmergency || v.type === 'garbage' || v.type === 'plough') {
     const f = Math.floor(state.time * 5.5) % 2 ? 0.55 : -0.55;
     glow(ctx, len / 2 - 1.5, f, 2.2, v.isEmergency ? '60,140,255' : '255,150,30', 0.95);
     circle(ctx, len / 2 - 1.5, f, 0.24, v.isEmergency ? '#3c96ff' : '#ff961e');

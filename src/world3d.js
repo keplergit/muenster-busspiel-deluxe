@@ -7,7 +7,9 @@ import { disposeGroup, Kit, rgb } from './geo3d.js';
 import { HOUSES, LANDMARKS } from './buildings3d.js';
 import { glowCanvas, signCanvas, signUv, stopNameCanvas, SURFACES, toTexture } from './textures3d.js';
 import { onReady } from './assets.js';
-import { LOOK_3D } from './visualStyle.js';
+import { fading, leaves, meadow, patch, snow, snowOn } from './materials3d.js';
+import { gapAround, mound, ridge, shelterSnow, star, winterGarden } from './winter3d.js';
+import { isWinter, LOOK_3D } from './visualStyle.js';
 import { getCrossings, ROAD, sampleTrack } from './track.js';
 import { clamp, hash32, makeRng } from './rng.js';
 
@@ -20,58 +22,6 @@ const SIDE = /[LR]$/; // left or right of the road: these parts vanish when the 
 const TREES = [['#2f7a35', '#7cc257'], ['#3f8a30', '#a3d35d'], ['#2c7449', '#79c07c'], ['#4a8a2c', '#c0d95a']];
 
 const FADE_S = 0.25;
-/** The material once more, but with a pattern of holes: `cut` 0 = solid, 1 = gone. Only used while something fades. */
-function fading(material, cut) {
-  const m = material.clone();
-  const { leaves } = material.userData;
-  m.onBeforeCompile = (shader) => {
-    if (leaves) addLeaves(shader, leaves);
-    shader.uniforms.cut = cut;
-    shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `uniform float cut;
-        float bayer2(vec2 a){ a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
-        float bayer8(vec2 a){ return ((bayer2(a * 0.25) * 0.25 + bayer2(a * 0.5)) * 0.25 + bayer2(a)); }
-        void main() {
-          if (bayer8(gl_FragCoord.xy) + 0.004 < cut) discard;`);
-  };
-  m.customProgramCacheKey = () => `cut${Boolean(leaves)}`;
-  return m;
-}
-
-/** Dapples the smooth tree crowns: every few centimetres a slightly lighter or darker leaf. */
-function addLeaves(shader, amount) {
-  shader.uniforms.leaves = amount;
-  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 leafAt;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nleafAt = position;');
-  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 leafAt; uniform vec2 leaves;
-      float leaf(vec3 p){ return fract(sin(dot(floor(p), vec3(12.99, 78.23, 37.72))) * 43758.55); }`)
-    .replace('#include <color_fragment>', `#include <color_fragment>
-      if (vColor.g > vColor.r * 1.15) { // green only, not the trunk
-        vec3 q = leafAt * leaves.y + sin(leafAt.yzx * leaves.y * 0.9);
-        diffuseColor.rgb *= 1.0 + leaves.x * (leaf(q) + leaf(q * 2.1 + 7.0) - 1.0);
-      }`);
-}
-function withLeaves(material, amount) {
-  material.userData.leaves = amount;
-  material.onBeforeCompile = (shader) => addLeaves(shader, amount);
-  return material;
-}
-
-/** Big soft patches of light and dark, so that a repeated lawn does not look like wallpaper. */
-function withPatches(material, amount) {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.patches = amount;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 lawn;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nlawn = (modelMatrix * vec4(position, 1.0)).xz;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 lawn; uniform float patches;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float w = sin(lawn.x * 0.117 + 2.0 * sin(lawn.y * 0.071)) * sin(lawn.y * 0.133 + 1.7 * sin(lawn.x * 0.053));
-        w += 0.6 * sin(lawn.x * 0.41 + sin(lawn.y * 0.37) * 2.1) * sin(lawn.y * 0.47);
-        diffuseColor.rgb *= 1.0 + patches * 0.5 * w * vec3(1.15, 1.0, 0.8);`);
-  };
-  return material;
-}
 
 /** Round tree with a slightly bumpy crown. */
 export function tree(k, bucket, x, z, rnd, size = 1, seg = 10) {
@@ -116,13 +66,17 @@ export class World3D {
     this.glow = toTexture(glowCanvas(), { aniso: 1 });
     const lam = (o) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
     this.mats = {
-      brick: lam(),
-      roof: lam(),
-      matte: lam(),
-      tree: withLeaves(lam(), this.leaves),
-      far: lam(),
-      paving: lam(),
-      road: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, envMapIntensity: 0.4 }),
+      brick: patch(lam(), snowOn('top', 0.6, 0.85)),
+      roof: patch(lam(), snowOn('top', 0.3, 0.55)),
+      matte: patch(lam(), snowOn('top', 0.1, 0.5)),
+      fir: patch(lam(), snowOn('top', 0.42, 0.72)),
+      tree: patch(lam(), leaves(this.leaves), snowOn('tree')),
+      far: patch(lam(), snowOn('tree')),
+      paving: patch(lam(), snowOn('path')),
+      road: patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, envMapIntensity: 0.4 }), snowOn('road')),
+      swept: lam({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+      sparkA: new THREE.MeshBasicMaterial({ vertexColors: true }),
+      sparkB: new THREE.MeshBasicMaterial({ vertexColors: true }),
       paint: lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       win: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#000000', roughness: 0.35 }),
       sign: lam({ map: signs, emissiveMap: signs, emissive: '#000000', alphaTest: 0.5 }),
@@ -132,8 +86,9 @@ export class World3D {
     };
     this.mats.cut = this.mats.matte;
     this.patches = { value: 0.2 };
-    this.mats.grass = withPatches(new THREE.MeshLambertMaterial(), this.patches);
+    this.mats.grass = patch(new THREE.MeshLambertMaterial(), meadow(this.patches));
     this.sets = {}; // style -> surface -> texture
+    this.painted = new Map(); // canvas function -> textures: the winter shares most surfaces with the picture book
     this.fades = {}; // 'L' | 'R' -> { cut, t, from, to } while houses vanish or come back
     this.fadeMats = { L: {}, R: {} };
     this.hidden = null;
@@ -166,13 +121,9 @@ export class World3D {
       if (this.style === style) this._dress(key);
     };
     for (const [key, { canvas, repeat = 1, picture, pictureRepeat = 1 }] of Object.entries(SURFACES[style])) {
-      const painted = canvas();
-      if (key === 'win') {
-        upload('win', toTexture(painted[0]));
-        upload('winGlow', toTexture(painted[1]));
-        continue;
-      }
-      const t = toTexture(painted, { repeat: true });
+      if (!this.painted.has(canvas)) this.painted.set(canvas, [canvas()].flat().map((c) => toTexture(c, { repeat: key !== 'win' })));
+      const [t, glow] = this.painted.get(canvas);
+      if (glow) upload('winGlow', glow);
       t.repeat.setScalar(repeat);
       upload(key, t);
       if (!picture) continue;
@@ -206,6 +157,8 @@ export class World3D {
     for (const key of Object.keys(set)) this._dress(key);
     this.patches.value = LOOK_3D[style].macro;
     this.leaves.value.set(...LOOK_3D[style].leaves);
+    this.winter = isWinter(style);
+    for (const p of this.pieces) if (p.extras) p.extras.visible = this.winter;
     this.setMood(this.night, this.rainy);
   }
 
@@ -228,7 +181,7 @@ export class World3D {
     const pieces = Array.from({ length: n }, (_, i) => {
       const s0 = from + i * len;
       const mid = sampleTrack(track, s0 + len / 2);
-      return { s0, s1: s0 + len, x: mid.x, z: mid.z, items: [], group: null, signals: [] };
+      return { s0, s1: s0 + len, x: mid.x, z: mid.z, items: [], group: null, extras: null, signals: [] };
     });
     const pieceAt = (s) => pieces[Math.max(0, Math.min(n - 1, Math.floor((s - from) / len)))];
     const clear = track.closed ? roadDistance(track.samples) : (x, z, min) => Math.abs(x) > min;
@@ -307,15 +260,14 @@ export class World3D {
         let bestD = VIEW_M;
         for (const p of this.pieces) {
           const d = Math.hypot(p.x - x, p.z - z);
-          if (p.group) {
-            if (d > VIEW_M + 50) this._drop(p);
-          } else if (d < bestD) {
+          if (p.group && d > VIEW_M + 50) this._drop(p);
+          else if ((!p.group || (this.winter && !p.extras)) && d < bestD) {
             best = p;
             bestD = d;
           }
         }
         if (!best) return;
-        this.job = { piece: best, steps: this._build(best) };
+        this.job = { piece: best, steps: best.group ? this._buildWinter(best) : this._build(best) };
       }
       if (this.job.steps.next().done) this.job = null;
     } while (performance.now() - t0 < budgetMs);
@@ -324,7 +276,9 @@ export class World3D {
   _drop(p) {
     if (!p.group) return;
     disposeGroup(p.group);
+    if (p.extras) disposeGroup(p.extras);
     p.group = null;
+    p.extras = null;
     p.signals = [];
   }
 
@@ -346,9 +300,57 @@ export class World3D {
       yield;
     }
     const group = new THREE.Group();
+    yield* this._meshes(k, group);
+    if (extra.length) group.add(...extra);
+    piece.group = group;
+    this.scene.add(group);
+  }
+
+  /** Snow banks, snowmen and lights of one piece: only built while it is winter. */
+  *_buildWinter(piece) {
+    const k = new Kit();
+    const { track } = this;
+    const length = track.closed ? track.totalLength : 0;
+    const [stops, zebras] = [gapAround(track.stops.map((st) => st.dist), 17, length), gapAround(getCrossings(track), 3.6, length)];
+    for (const side of [-1, 1]) {
+      ridge(k, track, piece.s0, piece.s1, side, (s) => Math.min(stops(s), zebras(s)));
+      yield;
+    }
+    const trees = this.pieces.filter((p) => (p.x - piece.x) ** 2 + (p.z - piece.z) ** 2 < (PIECE_M * 1.6) ** 2)
+      .flatMap((p) => p.items.filter((it) => it.type === 'tree'));
+    const free = (x, z, r) => trees.every((t) => (t.x - x) ** 2 + (t.z - z) ** 2 > r * r);
+    for (const it of piece.items) {
+      k.side = ['house', 'tree'].includes(it.type) ? (it.side > 0 ? 'R' : 'L') : '';
+      if (it.type === 'house') yield* winterGarden(k, it, free);
+      else if (it.type === 'tree') mound(k, it.x, it.z, it.seed);
+      else if (it.type === 'lamp') {
+        this._beside(k, it.s, 1, () => {
+          const [x, y] = [it.side * 9.45, 4.5];
+          star(k, 'sparkA', x, y, 0.13, 0.52);
+          star(k, 'sparkA', x, y, -0.13, 0.52);
+          for (const q of [1, -1]) k.quad('pool', [x - q * 1.3, y - 1.3, q * 0.2], [x + q * 1.3, y - 1.3, q * 0.2], [x + q * 1.3, y + 1.3, q * 0.2], [x - q * 1.3, y + 1.3, q * 0.2], [0.6, 0.45, 0.2]);
+        });
+      } else if (it.type === 'stop') {
+        this._beside(k, it.s, it.dir, () => {
+          k.at(9.0, CURB, 4.4, 0, () => shelterSnow(k, `cut${it.dir > 0 ? 'R' : 'L'}`, it.seed));
+          k.ball('matte', 8.7, CURB + 3.5, -6.9, 0.2, '#f7faff', { seg: 8, sy: 0.5, sz: 0.7 });
+        });
+      } else if (it.type === 'zebra') this._mark(k, it.s - 2.6, it.s + 2.6, -5.3, 5.3, '#8d9299', 0.011, 'swept');
+      else continue;
+      yield;
+    }
+    const group = new THREE.Group();
+    yield* this._meshes(k, group);
+    group.visible = this.winter;
+    piece.extras = group;
+    this.scene.add(group);
+  }
+
+  /** One mesh per bucket of the kit. */
+  *_meshes(k, group) {
     k.side = '';
-    const cast = ['brick', 'roof', 'matte', 'tree', 'cut'];
-    const receive = ['brick', 'roof', 'matte', 'paving', 'road', 'paint', 'win', 'grass'];
+    const cast = ['brick', 'roof', 'matte', 'fir', 'tree', 'cut'];
+    const receive = ['brick', 'roof', 'matte', 'fir', 'paving', 'road', 'paint', 'swept', 'win', 'grass'];
     for (const name of [...k.buckets.keys()]) {
       const geo = k.geometry(name);
       k.buckets.delete(name);
@@ -365,9 +367,6 @@ export class World3D {
       }
       yield;
     }
-    if (extra.length) group.add(...extra);
-    piece.group = group;
-    this.scene.add(group);
   }
 
   // ---------------------------------------------------------------- street
@@ -413,10 +412,10 @@ export class World3D {
   }
 
   /** White paint on the road between two positions and two lateral offsets. */
-  _mark(k, sa, sb, a, b, color = '#ffffff', y = 0.012) {
+  _mark(k, sa, sb, a, b, color = '#ffffff', y = 0.012, bucket = 'paint') {
     const p = sampleTrack(this.track, sa);
     const q = sampleTrack(this.track, sb);
-    k.quad('paint', [p.x + p.rx * a, y, p.z + p.rz * a], [p.x + p.rx * b, y, p.z + p.rz * b], [q.x + q.rx * b, y, q.z + q.rz * b], [q.x + q.rx * a, y, q.z + q.rz * a], color);
+    k.quad(bucket, [p.x + p.rx * a, y, p.z + p.rz * a], [p.x + p.rx * b, y, p.z + p.rz * b], [q.x + q.rx * b, y, q.z + q.rz * b], [q.x + q.rx * a, y, q.z + q.rz * a], color);
   }
 
   /** Frame beside the road: x = right in driving direction, -z = forward. */
@@ -551,11 +550,19 @@ export class World3D {
     m.sign.emissive.set(night ? '#ffffff' : '#000000');
     m.sign.emissiveIntensity = night ? 0.45 : 0;
     m.bulb.color.set(night ? '#fff0c0' : '#f2f5f7');
-    m.road.roughness = rain ? 0.22 : LOOK_3D[this.style || 'storybook'].roadRough;
-    m.road.envMapIntensity = rain ? 1.3 : 0.4;
-    m.road.color.set(rain ? '#8f989f' : '#ffffff');
-    m.paving.color.set(rain ? '#b3b8ba' : '#ffffff');
-    for (const p of this.pieces) for (const o of p.group?.children || []) if (o.name.startsWith('pool')) o.visible = this._shown(o.name);
+    // When it snows nothing gets wet, but the wheel tracks slowly disappear
+    const wet = rain && !this.winter;
+    snow.value = this.winter ? (rain ? 1.4 : 1) : 0;
+    m.road.roughness = wet ? 0.22 : LOOK_3D[this.style || 'storybook'].roadRough;
+    m.road.envMapIntensity = wet ? 1.3 : 0.4;
+    m.pool.opacity = this.winter ? 0.46 : 0.8; // snow is bright enough by itself
+    m.road.color.set(wet ? '#8f989f' : '#ffffff');
+    m.paving.color.set(wet ? '#b3b8ba' : '#ffffff');
+    for (const p of this.pieces) for (const o of this._parts(p)) if (o.name.startsWith('pool')) o.visible = this._shown(o.name);
+  }
+
+  _parts(p) {
+    return [...(p.group?.children || []), ...(p.extras?.children || [])];
   }
 
   _shown(name) {
@@ -583,7 +590,7 @@ export class World3D {
   }
 
   _placeSide(side) {
-    for (const p of this.pieces) for (const o of p.group?.children || []) if (o.name.endsWith(side) && SIDE.test(o.name)) this._place(o);
+    for (const p of this.pieces) for (const o of this._parts(p)) if (o.name.endsWith(side) && SIDE.test(o.name)) this._place(o);
   }
 
   /**
@@ -608,6 +615,11 @@ export class World3D {
 
   /** Moves running fades on. */
   tick(dt) {
+    if (this.winter) {
+      this.twinkle = ((this.twinkle || 0) + dt * 1.6) % (Math.PI * 2);
+      this.mats.sparkA.color.setScalar(0.82 + 0.3 * Math.sin(this.twinkle));
+      this.mats.sparkB.color.setScalar(0.82 - 0.3 * Math.sin(this.twinkle));
+    }
     for (const [side, f] of Object.entries(this.fades)) {
       f.cut.value = clamp(f.cut.value + (f.to ? dt : -dt) / FADE_S, 0, 1);
       if (f.cut.value === f.to) delete this.fades[side];
@@ -621,7 +633,7 @@ export class World3D {
     const geo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3));
     const group = new THREE.Group();
-    for (const kind of ['brick', 'roof', 'matte', 'tree', 'far', 'paving', 'win', 'sign', 'glass', 'cut']) {
+    for (const kind of ['brick', 'roof', 'matte', 'tree', 'far', 'paving', 'win', 'sign', 'glass', 'cut', 'fir', 'sparkA', 'sparkB']) {
       for (const side of ['L', 'R']) {
         this.fadeMats[side][kind] ??= fading(this.mats[kind], this.cuts[side]);
         const m = new THREE.Mesh(geo, this.fadeMats[side][kind]);
@@ -629,6 +641,12 @@ export class World3D {
         m.frustumCulled = false;
         group.add(m);
       }
+    }
+    for (const kind of ['swept', 'fir', 'sparkA']) {
+      const m = new THREE.Mesh(geo, this.mats[kind]);
+      m.receiveShadow = kind === 'swept';
+      m.frustumCulled = false;
+      group.add(m);
     }
     return group;
   }

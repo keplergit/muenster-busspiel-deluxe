@@ -5,6 +5,7 @@ import { busSpec } from './busSpec.js';
 import { drawBus, WHEEL_R } from './bus2d.js';
 import { drawBusWheel, SPIN_DRAG, uprightSpin } from './wheels.js';
 import { circle, fillRR, fitCanvas, FONT, glow, makeCanvas, poly, vGrad } from './draw2d.js';
+import { isPainted, isWinter } from './visualStyle.js';
 import { clamp, damp, hash32, lerp, smoothstep } from './rng.js';
 
 const LIFT = 36; // cm the bus is jacked up in the wheel workshop
@@ -97,7 +98,7 @@ export class DepotView {
     ctx.translate(W / 2, lerp(floor, H * 0.72, z));
     ctx.scale(zoom, zoom);
     ctx.translate(-W / 2, -floor);
-    const painting = state.visualStyle === 'storybook' ? image('storybook-depot') : null;
+    const painting = isPainted(state.visualStyle) ? image(isWinter(state.visualStyle) ? 'snow-depot' : 'storybook-depot') : null;
     let place2 = null;
     if (painting) place2 = this._painting(ctx, painting, W, H, floor);
     else if (state.visualStyle === 'realistic') this._realHall(ctx, W, H, floor, whole);
@@ -113,6 +114,7 @@ export class DepotView {
     };
 
     if (place2 && z < 0.5) this._stations(ctx, place2, t);
+    if (place2 && isWinter(state.visualStyle)) this._fairyLights(ctx, place2, t);
     if (this.panto > 0.02 && getBus().isElectric && place2) {
       this._cable(ctx, place2, frontX - 252 * k, y - (330 + 60 * this.panto) * k, k, t);
     } else if (this.panto > 0.02 && getBus().isElectric) {
@@ -183,6 +185,29 @@ export class DepotView {
       const p = m.transformPoint(new DOMPoint(x + u * w * k, y + v * h * k));
       return [p.x, p.y, w * k * m.a];
     };
+  }
+
+  /** Snow world: a chain of lights between the girders. */
+  _fairyLights(ctx, at, t) {
+    const posts = [[0.04, 0.262], [0.272, 0.262], [0.5, 0.262], [0.732, 0.262], [0.96, 0.262]];
+    for (let s = 0; s + 1 < posts.length; s++) {
+      const [x0, y0, w] = at(...posts[s]);
+      const [x1, y1] = at(...posts[s + 1]);
+      const sag = w * 0.036;
+      ctx.strokeStyle = 'rgba(46,66,52,.85)';
+      ctx.lineWidth = w * 0.0018;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo((x0 + x1) / 2, y0 + sag * 2, x1, y1);
+      ctx.stroke();
+      for (let i = 0; i < 11; i++) {
+        const u = (i + 0.5) / 11;
+        const [x, y] = [x0 + (x1 - x0) * u, y0 + sag * 4 * u * (1 - u) + w * 0.004];
+        const [colour, rgb] = [['#ffd23c', '255,210,60'], ['#ff6a55', '255,106,85'], ['#6fd0ff', '111,208,255'], ['#86e47c', '134,228,124']][(i + s) % 4];
+        glow(ctx, x, y, w * 0.015, rgb, 0.35 + 0.35 * Math.sin(t * 1.7 + i * 2.2 + s));
+        circle(ctx, x, y, w * 0.0034, colour);
+      }
+    }
   }
 
   /** Life in the painted stations: soap bubbles at the washing brushes, blinking lamps at the charger. */
@@ -440,7 +465,7 @@ export class DepotView {
     for (let i = 0; i < 26; i++) {
       const yy = -400 + i * 16;
       const w = 62 + Math.sin(t * 22 + i * 1.7) * 14;
-      g.strokeStyle = state.visualStyle === 'storybook' ? ['#5b9bd0', '#3f7fb8', '#7db4de'][i % 3] : ['#2f8fd6', '#2478ba', '#2f8fd6', '#54aee8'][i % 4];
+      g.strokeStyle = isPainted(state.visualStyle) ? ['#5b9bd0', '#3f7fb8', '#7db4de'][i % 3] : ['#2f8fd6', '#2478ba', '#2f8fd6', '#54aee8'][i % 4];
       g.lineWidth = 13;
       g.lineCap = 'round';
       g.beginPath();

@@ -45,6 +45,13 @@ test('painted houses: size, ground line and night picture fit to the files', () 
   }
 });
 
+test('every painting of the snow world has the size of its summer picture', () => {
+  const size = (name) => webpSize(fs.readFileSync(new URL(FILES[name], root)));
+  const snow = Object.keys(FILES).filter((name) => name.startsWith('snow-'));
+  assert.ok(snow.length >= 12);
+  for (const name of Object.keys(WIMMEL)) assert.deepEqual(size(`snow-${name}`), size(`wimmel-${name}`), name);
+});
+
 test('all pictures together stay small enough for mobile data', () => {
   const bytes = Object.values(FILES).reduce((n, f) => n + fs.statSync(new URL(f, root)).size, 0);
   assert.ok(bytes < 3.5e6, `${bytes} bytes`);

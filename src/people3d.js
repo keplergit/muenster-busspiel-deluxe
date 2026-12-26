@@ -118,7 +118,9 @@ const WEAR = {
   karl: { scarf: '#1f4e8c', beard: 1 },
   driver: { shirt: '#eaf2fb', tie: '#b91c1c' }
 };
-const wear = (p) => WEAR[p.id] || {};
+const wear = (p) => (p.scarf ? { ...WEAR[p.id], scarf: p.scarf } : WEAR[p.id] || {});
+/** Shapes are kept per person, and once more for the winter clothes. */
+const keyOf = (p) => (p.scarf ? `${p.id}_winter` : p.id);
 
 // ------------------------------------------------------------------ head
 
@@ -230,16 +232,17 @@ function head(k, p, { fine = true } = {}) {
       const limit = f * front + (1 - f) * (nz > 0.45 ? backLow : side);
       return smooth(limit - 0.06, limit + 0.1, ny + (nz < 0 ? Math.abs(nx) * -0.1 + Math.sin(nx * 9 + 1) * 0.035 : 0));
     };
+    const knit = p.knit;
     const fringe = child ? 0.36 : style === 'long' ? 0.4 : 0.44;
     if (style === 'hat') shell(k, child, 0.05, hair, (nx, ny, nz) => (nz > -0.25 ? smooth(-0.55, -0.4, ny) * smooth(-0.3, -0.05, nz) : 0), { wave: 0.012 });
     else if (style === 'curly') {
-      shell(k, child, 0.2, hair, line(0.52, 0.0, -0.5), { wave: 0.05 });
+      shell(k, child, knit ? 0.12 : 0.2, hair, line(0.52, 0.0, -0.5), { wave: knit ? 0.02 : 0.05 });
       for (let i = 0; i < 46; i++) {
         const y = 1 - (i / 46) * 1.25;
         const a = i * 2.4;
         const r = Math.sqrt(1 - y * y);
         const [nx, nz] = [Math.sin(a) * r, Math.cos(a) * r];
-        if (nz < -0.3 && y < 0.55) continue;
+        if ((nz < -0.3 && y < 0.55) || (knit && y > 0.12)) continue;
         const [x, yy, z] = skull(nx, y, nz, child, 1.2);
         k.ball('m', x, yy, z, 0.03, i % 3 ? hair : light(hair, 0.025), { seg: 6 });
       }
@@ -285,10 +288,12 @@ function head(k, p, { fine = true } = {}) {
         k.ball('m', 0, 0.098, -0.137, 0.014, '#ffd200', { seg: 8, sz: 0.5 });
       }
     }
-    if (style === 'beanie') {
-      shell(k, child, 0.15, '#2456a6', (nx, ny) => smooth(0.26, 0.36, ny), { wave: 0.018 });
-      loft(k, [[0.034, 0.112, 0.126, 0.002], [0.05, 0.118, 0.132, 0.002], [0.068, 0.112, 0.127, 0.002]], '#ffd200', { seg: 22, square: 2 });
-      k.ball('m', 0, 0.158, 0.004, 0.028, '#ffd200', { seg: 9 });
+    if (style === 'beanie' || knit) {
+      const [hat, brim] = knit || ['#2456a6', '#ffd200'];
+      const [b, g] = [knit ? 0.038 : 0.028, child ? 1.06 : 1];
+      shell(k, child, 0.15, hat, (nx, ny) => smooth(0.26, 0.36, ny), { wave: 0.018 });
+      loft(k, [[0.034, 0.112 * g, 0.126 * g, 0.002], [0.05, 0.118 * g, 0.132 * g, 0.002], [0.068, 0.112 * g, 0.127 * g, 0.002]], brim, { seg: 22, square: 2 });
+      k.ball('m', 0, 0.13 + b, 0.004, b, brim, { seg: 9 });
     }
     if (style === 'hat') {
       loft(k, [[0.056, 0.165, 0.18], [0.062, 0.17, 0.186], [0.068, 0.16, 0.176]], '#57412c', { seg: 24, square: 2 });
@@ -417,7 +422,7 @@ function foreArm(k, p, side = 1) {
   const cuff = wear(p).shirt || dark(c, 0.2);
   loft(k, [[0.03, 0.028, 0.03], [0, 0.041, 0.043], [-0.1, 0.039, 0.041], [-0.19, 0.034, 0.036], [-0.195, 0.037, 0.039, 0, cuff], [-0.222, 0.036, 0.038, 0, cuff]], c, { seg: 12, square: 2 });
   const y = -FORE;
-  const s = p.skin;
+  const s = p.knit ? p.knit[0] : p.skin; // gloves match the hat
   loft(k, [[0.025 + y, 0.021, 0.024], [y - 0.02, 0.022, 0.033], [y - 0.06, 0.021, 0.037], [y - 0.075, 0.018, 0.033]], s, { seg: 10 });
   for (let i = 0; i < 4; i++) { // slightly bent fingers
     const z = -0.026 + i * 0.0172;
@@ -465,7 +470,7 @@ function held(k, p) {
   } else k.ball('m', 0, 0, 0, 0.001, p.skin, { seg: 4 });
 }
 
-const parts = (p) => cached(`p_${p.id}`, () => ({
+const parts = (p) => cached(`p_${keyOf(p)}`, () => ({
   body: bake((k) => {
     torso(k, p);
     if (bareLegs(p)) skirt(k, p);
@@ -578,7 +583,7 @@ function arm(k, p, s, from, to, side) {
 }
 
 /** One mesh, sitting; origin = middle of the seat cushion. The driver holds the steering wheel. */
-export const seatedGeometry = (p) => cached(`s_${p.id}`, () => bake((k) => {
+export const seatedGeometry = (p) => cached(`s_${keyOf(p)}`, () => bake((k) => {
   const s = new THREE.Matrix4().makeScale(p.size, p.size, p.size);
   const driver = p.id === 'driver';
   const base = 0.09 - 0.84; // the hips rest on the cushion
@@ -631,11 +636,11 @@ const SADDLE = [0.94, 0.25];
 export class Cyclist3D {
   constructor(c, person) {
     this.root = new THREE.Group();
-    const rider = { ...person, id: `rider${c.id}`, size: 1, top: c.color, legs: '#2f4a68', style: person.style === 'long' ? 'long' : 'short', item: 'none' };
+    const rider = { ...person, id: `rider${c.id}`, size: 1, knit: null, top: c.color, legs: '#2f4a68', style: person.style === 'long' ? 'long' : 'short', item: 'none' };
     const hip = [SADDLE[0] + 0.065, SADDLE[1] - 0.02];
     const lean = new THREE.Matrix4().makeRotationX(-0.34);
     const base = new THREE.Vector3(0, -0.86, 0).applyMatrix4(lean).add(new THREE.Vector3(0, hip[0], hip[1])).toArray();
-    const geo = cached(`bike_${c.id}`, () => bake((k) => {
+    const geo = cached(`bike_${c.id}${person.scarf || ''}`, () => bake((k) => {
       const f = ['#1f8a45', '#b3262e', '#22506f'][c.id % 3];
       const steel = '#c9d2da';
       const bar = (a, b, r, col) => rod(k, [0, ...a], [0, ...b], r, col, 9);

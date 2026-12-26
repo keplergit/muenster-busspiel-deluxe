@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LOOK_2D, LOOK_3D, STYLES, otherStyle, styleOf } from '../src/visualStyle.js';
+import { LOOK_2D, LOOK_3D, STYLES, nextStyle, styleOf } from '../src/visualStyle.js';
 
 const KEY = 'busspiel-ms-v2';
 let copy = 0;
@@ -18,24 +18,30 @@ test('unknown styles become the storybook', () => {
   for (const wrong of [undefined, null, '', 'comic', 1, {}]) assert.equal(styleOf(wrong), 'storybook');
   for (const style of STYLES) {
     assert.equal(styleOf(style), style);
-    assert.notEqual(otherStyle(style), style);
-    assert.equal(otherStyle(otherStyle(style)), style);
   }
 });
 
-test('both styles describe exactly the same things', () => {
-  for (const look of [LOOK_2D, LOOK_3D]) {
-    assert.deepEqual(Object.keys(look), STYLES);
-    assert.deepEqual(Object.keys(look.storybook).sort(), Object.keys(look.realistic).sort());
+test('the button leads through all worlds and back to the first one', () => {
+  const seen = [STYLES[0]];
+  while (seen.length < STYLES.length) seen.push(nextStyle(seen.at(-1)));
+  assert.deepEqual([...seen].sort(), [...STYLES].sort());
+  assert.equal(nextStyle(seen.at(-1)), STYLES[0]);
+});
+
+test('all styles describe exactly the same things', () => {
+  for (const look of [LOOK_2D, LOOK_3D]) assert.deepEqual(Object.keys(look), STYLES);
+  for (const style of STYLES) {
+    assert.deepEqual(Object.keys(LOOK_2D[style]).sort(), Object.keys(LOOK_2D.storybook).sort(), style);
+    assert.deepEqual(Object.keys(LOOK_3D[style]).sort(), Object.keys(LOOK_3D.storybook).sort(), style);
+    assert.deepEqual(shape(LOOK_2D[style].sky), shape(LOOK_2D.storybook.sky), style);
+    // The times of day only name what differs from sky3d.js, so just the names have to be right.
+    assert.deepEqual(Object.keys(LOOK_3D[style].moods).sort(), Object.keys(LOOK_3D.storybook.moods).sort(), style);
+    assert.deepEqual(shape(LOOK_3D[style].bus), shape(LOOK_3D.storybook.bus), style);
   }
-  assert.deepEqual(shape(LOOK_2D.storybook.sky), shape(LOOK_2D.realistic.sky));
-  // The times of day only name what differs from sky3d.js, so just the names have to be right.
-  assert.deepEqual(Object.keys(LOOK_3D.storybook.moods).sort(), Object.keys(LOOK_3D.realistic.moods).sort());
   const sky = fs.readFileSync(new URL('../src/sky3d.js', import.meta.url), 'utf8');
   for (const style of STYLES) {
     for (const mood of Object.values(LOOK_3D[style].moods)) for (const key of Object.keys(mood)) assert.match(sky, new RegExp(`\\bm\\.${key}\\b`), key);
   }
-  assert.deepEqual(shape(LOOK_3D.storybook.bus), shape(LOOK_3D.realistic.bus));
 });
 
 test('a new game starts as storybook, stars of an older version survive', async () => {
@@ -54,7 +60,11 @@ test('the chosen style is remembered', async () => {
   assert.equal((await startWith(store.get(KEY))).progress.visualStyle, 'realistic');
 });
 
-test('both buttons for the style have their picture', async () => {
+test('every style has its picture and its button in the depot', async () => {
   const icons = fs.readFileSync(new URL('../src/icons.js', import.meta.url), 'utf8');
-  for (const style of STYLES) assert.match(icons, new RegExp(`\\b${style}\\b`));
+  const page = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const style of STYLES) {
+    assert.match(icons, new RegExp(`\\b${style}\\b`));
+    assert.ok(page.includes(`data-style="${style}"`), style);
+  }
 });

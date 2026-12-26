@@ -1,12 +1,13 @@
 /** Oncoming vehicles in 3D. Front towards -z, road at y = 0. Shapes are built once per type and colour. */
 import * as THREE from 'three';
+import { patch, snowOn } from './materials3d.js';
 import { LOOK_3D } from './visualStyle.js';
 import { Kit, mix, roundedSlab } from './geo3d.js';
 import { VEHICLE_LENGTH } from './traffic.js';
 import { fillRR, FONT, makeCanvas } from './draw2d.js';
 import { toTexture } from './textures3d.js';
 
-const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.05 });
+const paint = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.05 }), snowOn('top', 0.8, 0.97));
 /** Matt like painted wood in the picture book, polished in the realistic look. */
 export function setTrafficStyle(style) {
   const { roughness, metalness, env } = LOOK_3D[style].bus;
@@ -27,9 +28,11 @@ function signs() {
   const rows = [
     ['fire', 'FEUERWEHR', '#ffffff', null], ['112', '112', '#ffffff', null], ['rescue', 'RETTUNGSDIENST', '#ffffff', '#ff3b2a'],
     ['112r', '112', '#e0291c', null], ['police', 'POLIZEI', '#ffffff', '#1463b8'], ['awm', 'AWM MÜNSTER', '#ef7d17', '#ffffff'],
-    ['fruit', 'OBST & GEMÜSE', '#17324d', null], ['bus', 'STADTWERKE MÜNSTER', '#ffffff', null]
+    ['fruit', 'OBST & GEMÜSE', '#17324d', null], ['bus', 'STADTWERKE MÜNSTER', '#ffffff', null],
+    ['winter', 'WINTERDIENST', '#ffffff', null]
   ];
-  const c = makeCanvas(1024, 1024);
+  const H = rows.length * 128;
+  const c = makeCanvas(1024, H);
   const g = c.getContext('2d');
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -38,7 +41,7 @@ function signs() {
     g.fillStyle = fg;
     g.font = `900 100px ${FONT}`;
     g.fillText(text, 512, i * 128 + 70, 1000);
-    SIGNS[key] = [0.002, 1 - ((i + 1) * 128 - 6) / 1024, 0.998, 1 - (i * 128 + 6) / 1024];
+    SIGNS[key] = [0.002, 1 - ((i + 1) * 128 - 6) / H, 0.998, 1 - (i * 128 + 6) / H];
   });
   signMat = new THREE.MeshLambertMaterial({ map: toTexture(c), alphaTest: 0.4, vertexColors: true });
   return signMat;
@@ -124,6 +127,38 @@ const BUILD = {
     k.box('paint', 0, 0.55, 0, 1.6, 0.4, 7.9, '#2b333b');
     lights(k, 4.2, 4.2, 0.9, 0.78, 1.75);
     return { axles: [-2.9, 1.6, 2.7], r: 0.49, x: 1.05, beacons: [[-0.6, 2.9, -2.6, 0], [0.6, 2.9, -2.6, 1], [0, 3.35, 3.2, 1]], rgb: 'orange' };
+  },
+  plough(k) {
+    const c = '#f58a1c';
+    // Hopper full of grit, spreader at the back
+    profile(k, 'paint', [[-3.55, 1.15], [-3.95, 2.35], [0.95, 2.35], [0.75, 1.15]], 2.4, c, 0.08);
+    for (const z of [-0.3, 0.75, 1.8, 2.85]) sideBox(k, 'paint', 1.2, 1.22, z, 1.05, 0.1, mix(c, '#7a3200', 0.35));
+    sideSign(k, 'winter', 1.28, 1.52, 3.7, 0.56, 1.225);
+    k.ball('paint', 0, 2.3, 0.6, 1.0, '#b99b74', { seg: 14, sy: 0.4, sz: 1.7 });
+    k.box('paint', 0, 0.62, 3.95, 0.7, 0.75, 0.6, '#59626c', { bottom: true });
+    k.cyl('paint', 0, 0.5, 4.05, 0.5, 0.5, 0.07, '#c9d2da', 14);
+    both((s) => k.box('paint', s * 0.95, 1.0, 3.98, 0.24, 0.24, 0.04, '#ffffff', { bottom: true }));
+    // Cab
+    profile(k, 'paint', [[1.2, 0.55], [1.2, 2.85], [2.75, 2.85], [3.35, 1.95], [3.6, 1.6], [3.6, 0.55]], 2.32, c, 0.12);
+    profile(k, 'glass', [[1.95, 1.7], [1.95, 2.62], [2.75, 2.62], [3.34, 1.7]], 2.36, '#ffffff', 0.05);
+    k.box('glass', 0, 1.7, -3.41, 1.95, 0.6, 0.14, '#ffffff');
+    k.box('paint', 0, 0.55, 0.2, 1.5, 0.45, 7.2, '#2b333b');
+    lights(k, 3.62, 3.98, 0.86, 0.95, 0.9);
+    // Blade in red and white, slightly curled, with the snow it pushes away
+    k.box('paint', 0, 0.45, -3.85, 0.9, 0.3, 0.8, '#3b444c', { bottom: true });
+    const curl = [[0.05, -4.6], [0.34, -4.38], [0.78, -4.36], [1.12, -4.56]];
+    for (let i = 0; i < 12; i++) {
+      const [x0, x1] = [-1.62 + i * 0.27, -1.35 + i * 0.27];
+      const col = i % 2 ? '#ffffff' : '#e2321f';
+      for (let j = 0; j < 3; j++) {
+        const [[ya, za], [yb, zb]] = [curl[j], curl[j + 1]];
+        k.quad('paint', [x1, ya, za], [x0, ya, za], [x0, yb, zb], [x1, yb, zb], col);
+        k.quad('paint', [x0, ya, za + 0.04], [x1, ya, za + 0.04], [x1, yb, zb + 0.04], [x0, yb, zb + 0.04], '#59626c');
+      }
+    }
+    for (let i = 0; i < 11; i++) k.ball('paint', -1.55 + i * 0.31, 0.14 + (i % 3) * 0.05, -4.72 - (i % 2) * 0.12, 0.27 + (i % 4) * 0.04, '#f4f8fd', { seg: 8, rough: 0.12, seed: i });
+    both((s) => k.bar('paint', [s * 1.58, 1.1, -4.5], [s * 1.58, 1.75, -4.5], 0.035, '#ff8a1e'));
+    return { axles: [-2.35, 1.9, 3.0], r: 0.49, x: 1.05, beacons: [[-0.65, 2.88, -2.1, 0], [0.65, 2.88, -2.1, 1], [0, 2.4, 3.5, 1]], rgb: 'orange' };
   },
   fire(k) {
     const c = '#e1281d';

@@ -350,14 +350,15 @@ export const cloudCanvas = (seed) => paint(512, 256, (g, w, h) => {
 });
 
 /** The horizon all around: woods, and the towers of Münster. */
-export const horizonCanvas = () => paint(4096, 256, (g, w, h) => {
+export const horizonCanvas = (winter = false) => paint(4096, 256, (g, w, h) => {
   const rnd = makeRng(77);
-  g.fillStyle = '#93b4c9';
+  const [wall, roof, wood, near] = winter ? ['#a3b7cb', '#eef4fa', '#b9cbdc', '#d9e5f0'] : ['#93b4c9', '#7fa5b8', '#86ab8f', '#6f9f6d'];
+  g.fillStyle = wall;
   const base = h * 0.8;
   const spire = (x, bw, bh, top) => {
     g.fillRect(x - bw / 2, base - bh, bw, bh + 60);
-    poly(g, [[x - bw / 2 - 2, base - bh], [x, base - bh - top], [x + bw / 2 + 2, base - bh]], '#7fa5b8');
-    g.fillStyle = '#93b4c9';
+    poly(g, [[x - bw / 2 - 2, base - bh], [x, base - bh - top], [x + bw / 2 + 2, base - bh]], roof);
+    g.fillStyle = wall;
   };
   for (const x0 of [520, 2560]) {
     spire(x0, 24, 84, 74); // Lamberti
@@ -369,7 +370,7 @@ export const horizonCanvas = () => paint(4096, 256, (g, w, h) => {
     g.fillRect(x0 + 440, base - 40, 80, 90);
     for (let i = 0; i < 12; i++) g.fillRect(x0 - 200 + i * 80, base - 14 - rnd() * 22, 64, 90);
   }
-  for (const [n, y, r0, col] of [[190, 0.86, 26, '#86ab8f'], [230, 0.96, 26, '#6f9f6d']]) {
+  for (const [n, y, r0, col] of [[190, 0.86, 26, wood], [230, 0.96, 26, near]]) {
     g.fillStyle = col;
     for (let i = 0; i < n; i++) {
       g.beginPath();
@@ -511,6 +512,31 @@ const bookGrass = () => paint(1024, 1024, (g, w, h) => {
   }
 });
 
+/** 14 x 14 m of fresh snow: blue hollows, a few blades of grass, tracks of birds and hares. */
+const snowGround = () => paint(1024, 1024, (g, w, h) => {
+  g.fillStyle = '#eef4fc';
+  g.fillRect(0, 0, w, h);
+  wash(g, w, h, 41, 46, 130, ['255,255,255,.5', '206,221,241,.36', '255,252,244,.4', '196,212,236,.22']);
+  const rnd = makeRng(43);
+  for (let i = 0; i < 34; i++) {
+    const [x, y] = [14 + rnd() * (w - 28), 26 + rnd() * (h - 34)];
+    for (const d of [-6, 0, 7]) pen(g, x, y, x + d, y - 9 - rnd() * 8, rnd, 2, 'rgba(140,130,96,.5)');
+  }
+  for (let t = 0; t < 5; t++) {
+    let [x, y] = [120 + rnd() * (w - 240), 120 + rnd() * (h - 240)];
+    let a = rnd() * 6.28;
+    for (let i = 0; i < 9; i++) {
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      // Hare: two long paws side by side, two small ones behind each other
+      for (const [u, v, r] of t % 2 ? [[8, -6, 5], [8, 6, 5], [-6, 0, 3.4], [-15, 1, 3.4]] : [[0, 0, 2.6], [6, -4, 2.2], [7, 0, 2.2], [6, 4, 2.2]]) circle(g, x + u * c - v * s, y + u * s + v * c, r, 'rgba(132,156,196,.6)');
+      a += (rnd() - 0.5) * 0.5;
+      x += c * (t % 2 ? 46 : 26);
+      y += s * (t % 2 ? 46 : 26);
+      if (x < 24 || y < 24 || x > w - 24 || y > h - 24) break;
+    }
+  }
+});
+
 /** The window atlas once more with pen lines: the frames look drawn. */
 function bookWindows() {
   const [day, glow] = windowCanvases();
@@ -544,3 +570,4 @@ export const SURFACES = {
     grass: { canvas: grassCanvas, repeat: 50, picture: 'tex-grass', pictureRepeat: 150 }, win: { canvas: windowCanvases }
   }
 };
+SURFACES.snow = { ...SURFACES.storybook, grass: { canvas: snowGround, repeat: 50 } };
