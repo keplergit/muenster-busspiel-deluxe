@@ -4,7 +4,7 @@ using one consistent, warm, child-friendly German neural voice (de-DE-TanjaNeura
 Outputs MP3 files + manifest.json to public/audio/voice/ so ZERO runtime device
 speech engine is ever needed.
 
-    python scripts/synthesize_voices.py --only-missing   # record new clips, keep every existing file
+    python scripts/synthesize_voices.py --only-missing   # record new and changed clips, keep the rest
     python scripts/synthesize_voices.py                  # record everything again
 
 Only the German phrase itself is sent to the edge_tts service.
@@ -23,57 +23,36 @@ PITCH = "+2Hz"
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public", "audio", "voice")
 
-ROUTES = [
-    ("16", "16", "Mecklenbeck", False, False, [
-        "Eimermacherweg", "Martin-Niemöller-Straße", "Im Moorhock",
-        "Steinfurter Straße", "Hauptbahnhof", "Mecklenbeck",
-        "Brüningheide", "Feldstiegenkamp"
-    ]),
-    ("9", "9", "Sprakel und Hiltrup", False, False, [
-        "Eimermacherweg", "Idenbrockplatz", "Kinderhaus Kirche",
-        "Killingstraße", "Sprakel Bahnhof", "Hauptbahnhof", "Hiltrup"
-    ]),
-    ("15", "15", "Albachten", False, False, [
-        "Brüningheide", "Kristiansandstraße", "Idenbrockplatz",
-        "Bült", "Hauptbahnhof", "Albachten"
-    ]),
-    ("17", "17", "Kinderhaus Schulzentrum", False, False, [
-        "Kinderhaus Schulzentrum", "Am Burloh", "Ermlandweg",
-        "Heidkamp", "Idenbrockplatz", "Zentrum Nord", "Hauptbahnhof"
-    ]),
-    ("8", "8", "Wolbeck", False, False, [
-        "Coerde", "Coerheide", "Dachsleite", "Ziegeleiteich",
-        "Elbinger Straße", "Königsberger Straße", "Josefine-Mauser-Str.",
-        "Meerwiese / Begegnungszentrum", "Sibeliusstraße", "Braseweg",
-        "Rumphorstweg", "Hoher Heckenweg", "Pumpenhaus / Lublinring",
-        "Kanalstraße", "Maximilianstraße", "Neubrückentor",
-        "THEATER Münster", "Altstadt / Bült", "Eisenbahnstraße",
-        "Hauptbahnhof", "Von-Steuben-Straße", "Hansaring",
-        "Stadtwerke / Hafen", "MCC Halle Münsterland", "P+R Nieberdingstraße",
-        "Loddenheide / Beresa", "Willy-Brandt-Weg", "Heumannsweg",
-        "Erbdrostenweg", "Gremmendorfer Weg", "Gremmendorf Ehrenmal",
-        "Pirolweg", "Altehof / Agathastraße", "Am Hohen Ufer",
-        "Homannstraße / Angelmodde Kirche", "Haus Angelmodde / Twenhövenweg",
-        "Wolbeck Schulzentrum", "Wolbeck Markt", "Von-Holte-Straße",
-        "Zumbuschstraße", "Anton-Aulke-Straße", "Wolbeck Nogatstraße"
-    ]),
-    ("6", "6", "Coerde und Hiltrup", False, False, [
-        "Kinderhaus Schulzentrum", "Coerde", "Zentrum Nord",
-        "Hauptbahnhof", "Gremmendorf", "Hiltrup"
-    ]),
-    ("N81", "N 81", "Nachtbus Kinderhaus", True, False, [
-        "Eimermacherweg", "Idenbrockplatz", "Kinderhaus Schulzentrum",
-        "Brüningheide", "Hauptbahnhof"
-    ]),
-    ("33", "33", "Ringlinie", False, True, [
-        "Hauptbahnhof", "Ludgeriplatz", "Coesfelder Kreuz",
-        "Franz-Hitze-Haus", "Cheruskerring", "Hansaring"
-    ]),
-    ("34", "34", "Ringlinie", False, True, [
-        "Hauptbahnhof", "Hansaring", "Cheruskerring",
-        "Franz-Hitze-Haus", "Coesfelder Kreuz", "Ludgeriplatz"
-    ]),
+ROUTE_DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "routeData.js")
+
+# id, spoken number, places the line connects (said when it is chosen)
+LINES = [
+    ("16", "16", "Kinderhaus und Mecklenbeck"),
+    ("9", "9", "Sprakel und Hiltrup"),
+    ("15", "15", "Kinderhaus und Albachten"),
+    ("17", "17", "Kinderhaus und Krögerweg"),
+    ("8", "8", "Coerde und Wolbeck"),
+    ("6", "6", "Coerde und Hiltrup"),
+    ("N81", "N 81", None),
+    ("33", "33", "Die Ringlinie"),
+    ("34", "34", "Die Ringlinie"),
 ]
+
+
+def read_routes() -> tuple[list[str], set[str], list[str]]:
+    """All stops, the stops where a line ends, and the destinations on the displays (same data as the game)."""
+    with open(ROUTE_DATA, encoding="utf-8") as f:
+        text = f.read()
+    data = json.loads(text[text.index("{", text.index("export const")):text.rindex("}") + 1])
+    stops, termini, dests = set(), set(), set()
+    for rid, _, _ in LINES:
+        places = [p if isinstance(p, list) else [p, p] for p in data[rid]["stops"]]
+        for way in (0, 1):
+            names = [p[way] for p in places if p[way]]
+            stops.update(names)
+            termini.update((names[0], names[-1]))
+        dests.update(data[rid]["dest"])
+    return sorted(stops), termini, sorted(dests)
 
 
 def slugify(text: str) -> str:
@@ -86,7 +65,9 @@ def slugify(text: str) -> str:
 
 
 def spoken_stop_name(name: str) -> str:
-    s = name.replace("Str.", "Straße")
+    s = name.replace("Str.", "Straße").replace("str.", "straße").replace("St.-", "Sankt ").replace(" II", " zwei")
+    for short, spoken in (("LVM", "L V M"), ("LWL", "L W L"), ("IHK", "I H K"), ("DZ HYP", "D Z Hüp"), (" AG", " A G"), ("AGRAVIS", "Agravis")):
+        s = re.sub(rf"{short}\b", spoken, s)
     s = s.replace("P+R", "Park und Ride")
     s = s.replace("MCC", "M C C")
     s = s.replace("THEATER", "Theater")
@@ -98,14 +79,8 @@ def build_clip_catalog() -> dict[str, str]:
     clips: dict[str, str] = {}
 
     # 1. Unique stops: standalone, next-stop, next-stop-terminus, and arrival-terminus
-    unique_stops: set[str] = set()
-    termini: set[str] = set()
-    for _, _, _, _, _, stops in ROUTES:
-        unique_stops.update(stops)
-        termini.add(stops[0])
-        termini.add(stops[-1])
-
-    for stop in sorted(unique_stops):
+    stops, termini, dests = read_routes()
+    for stop in stops:
         sl = slugify(stop)
         sp = spoken_stop_name(stop)
         clips[f"stop_{sl}"] = f"{sp}."
@@ -113,21 +88,15 @@ def build_clip_catalog() -> dict[str, str]:
         if stop in termini:
             clips[f"next_term_{sl}"] = f"Nächster Halt: {sp}. Endhaltestelle."
             clips[f"arr_term_{sl}"] = f"Endhaltestelle {sp}. Alle bitte aussteigen!"
-            clips[f"to_{sl}"] = f"nach {sp}."
 
-    # 2. Routes: depot pick, line prefix, departure
-    for rid, spoken_num, dest, is_night, is_ring, _ in ROUTES:
+    for dest in dests:
+        clips[f"to_{slugify(dest)}"] = "auf der Ringlinie." if dest == "Ringlinie" else f"nach {spoken_stop_name(dest)}."
+
+    # 2. Routes: depot pick, line prefix
+    for rid, spoken_num, places in LINES:
         rsl = slugify(rid)
-        clips[f"line_{rsl}"] = f"Linie {spoken_num}." if not is_night else f"Nachtbus {spoken_num}."
-        if is_night:
-            clips[f"pick_route_{rsl}"] = "Der Nachtbus!"
-            clips[f"depart_{rsl}"] = f"Nachtbus {spoken_num} durch Kinderhaus. Gute Fahrt!"
-        elif is_ring:
-            clips[f"pick_route_{rsl}"] = f"Linie {spoken_num}. Die Ringlinie."
-            clips[f"depart_{rsl}"] = f"Linie {spoken_num} auf der Ringlinie. Gute Fahrt!"
-        else:
-            clips[f"pick_route_{rsl}"] = f"Linie {spoken_num}. {dest}."
-            clips[f"depart_{rsl}"] = f"Linie {spoken_num} nach {dest}. Gute Fahrt!"
+        clips[f"line_{rsl}"] = f"Linie {spoken_num}." if places else f"Nachtbus {spoken_num}."
+        clips[f"pick_route_{rsl}"] = f"Linie {spoken_num}. {places}." if places else "Der Nachtbus!"
 
     # Sounds are never spoken (no "Tatütata", no "Blubb"): there are real recordings for them, see process_sounds.py.
     # 3. Fixed game phrases, praise, numbers, hints, events, traffic, workshop, style modes
@@ -168,6 +137,7 @@ def build_clip_catalog() -> dict[str, str]:
         "break_yummy": "Der Kakao ist lecker!",
         "break_return": "Der Busfahrer kommt zurück.",
         "break_turn": "Jetzt wenden wir!",
+        "break_round": "Jetzt fahren wir noch eine Runde!",
         "break_back": "Und jetzt fahren wir wieder zurück!",
         # Stars & gifts
         "five_stars": "Fünf Sterne! Super!",
@@ -261,9 +231,9 @@ def build_clip_catalog() -> dict[str, str]:
     return clips
 
 
-async def synth_one(sem: asyncio.Semaphore, clip_id: str, text: str, only_missing: bool) -> tuple[str, str]:
+async def synth_one(sem: asyncio.Semaphore, clip_id: str, text: str, keep: bool) -> tuple[str, str]:
     out_path = os.path.join(OUT_DIR, f"{clip_id}.mp3")
-    if only_missing and os.path.exists(out_path) and os.path.getsize(out_path) > 400:
+    if keep and os.path.exists(out_path) and os.path.getsize(out_path) > 400:
         return clip_id, text
     import edge_tts  # only needed when something is really recorded
 
@@ -284,19 +254,20 @@ async def synth_one(sem: asyncio.Semaphore, clip_id: str, text: str, only_missin
 async def main(only_missing: bool):
     os.makedirs(OUT_DIR, exist_ok=True)
     catalog = build_clip_catalog()
+    manifest_path = os.path.join(OUT_DIR, "manifest.json")
+    old = {}
+    if only_missing and os.path.exists(manifest_path):
+        with open(manifest_path, encoding="utf-8") as f:
+            old = json.load(f)["clips"]
     sem = asyncio.Semaphore(8)
-    tasks = [synth_one(sem, cid, txt, only_missing) for cid, txt in catalog.items()]
+    # A clip whose text has changed is recorded again
+    tasks = [synth_one(sem, cid, txt, old.get(cid, {}).get("text") == txt) for cid, txt in catalog.items()]
     done = await asyncio.gather(*tasks)
 
     # Build exact text -> clip_id lookup + stop lookup for effortless runtime playback
     stop_map = {}
-    unique_stops = set()
-    termini = set()
-    for _, _, _, _, _, stops in ROUTES:
-        unique_stops.update(stops)
-        termini.add(stops[0])
-        termini.add(stops[-1])
-    for stop in sorted(unique_stops):
+    stops, termini, _ = read_routes()
+    for stop in stops:
         sl = slugify(stop)
         stop_map[stop] = {
             "stop": f"stop_{sl}",
@@ -314,9 +285,12 @@ async def main(only_missing: bool):
         "byText": {txt: cid for cid, txt in catalog.items()},
         "stops": stop_map,
     }
-    manifest_path = os.path.join(OUT_DIR, "manifest.json")
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
+
+    for name in os.listdir(OUT_DIR):  # recordings that nobody needs any more
+        if name.endswith(".mp3") and name[:-4] not in catalog:
+            os.remove(os.path.join(OUT_DIR, name))
 
     total_bytes = sum(
         os.path.getsize(os.path.join(OUT_DIR, f"{cid}.mp3")) for cid in catalog

@@ -1,182 +1,26 @@
-export const ROUTES = [
-  {
-    id: '16',
-    num: '16',
-    name: 'Eimermacherweg – Mecklenbeck',
-    shortDest: 'Mecklenbeck',
-    color: '#0077b6',
-    stops: [
-      'Eimermacherweg',
-      'Martin-Niemöller-Straße',
-      'Im Moorhock',
-      'Steinfurter Straße',
-      'Hauptbahnhof',
-      'Mecklenbeck',
-      'Brüningheide',
-      'Feldstiegenkamp'
-    ]
-  },
-  {
-    id: '9',
-    num: '9',
-    name: 'Eimermacherweg – Sprakel / Hiltrup',
-    shortDest: 'Sprakel / Hiltrup',
-    color: '#d97706',
-    stops: [
-      'Eimermacherweg',
-      'Idenbrockplatz',
-      'Kinderhaus Kirche',
-      'Killingstraße',
-      'Sprakel Bahnhof',
-      'Hauptbahnhof',
-      'Hiltrup'
-    ]
-  },
-  {
-    id: '15',
-    num: '15',
-    name: 'Brüningheide – Kinderhaus – Albachten',
-    shortDest: 'Albachten',
-    color: '#16a34a',
-    stops: [
-      'Brüningheide',
-      'Kristiansandstraße',
-      'Idenbrockplatz',
-      'Bült',
-      'Hauptbahnhof',
-      'Albachten'
-    ]
-  },
-  {
-    id: '17',
-    num: '17',
-    name: 'Kinderhaus Schulzentrum – Krögerweg',
-    shortDest: 'Schulzentrum',
-    color: '#7c3aed',
-    stops: [
-      'Kinderhaus Schulzentrum',
-      'Am Burloh',
-      'Ermlandweg',
-      'Heidkamp',
-      'Idenbrockplatz',
-      'Zentrum Nord',
-      'Hauptbahnhof'
-    ]
-  },
-  {
-    id: '8',
-    num: '8',
-    name: 'Coerde – Hauptbahnhof – Wolbeck',
-    shortDest: 'Wolbeck',
-    color: '#ea580c',
-    stops: [
-      'Coerde',
-      'Coerheide',
-      'Dachsleite',
-      'Ziegeleiteich',
-      'Elbinger Straße',
-      'Königsberger Straße',
-      'Josefine-Mauser-Str.',
-      'Meerwiese / Begegnungszentrum',
-      'Sibeliusstraße',
-      'Braseweg',
-      'Rumphorstweg',
-      'Hoher Heckenweg',
-      'Pumpenhaus / Lublinring',
-      'Kanalstraße',
-      'Maximilianstraße',
-      'Neubrückentor',
-      'THEATER Münster',
-      'Altstadt / Bült',
-      'Eisenbahnstraße',
-      'Hauptbahnhof',
-      'Von-Steuben-Straße',
-      'Hansaring',
-      'Stadtwerke / Hafen',
-      'MCC Halle Münsterland',
-      'P+R Nieberdingstraße',
-      'Loddenheide / Beresa',
-      'Willy-Brandt-Weg',
-      'Heumannsweg',
-      'Erbdrostenweg',
-      'Gremmendorfer Weg',
-      'Gremmendorf Ehrenmal',
-      'Pirolweg',
-      'Altehof / Agathastraße',
-      'Am Hohen Ufer',
-      'Homannstraße / Angelmodde Kirche',
-      'Haus Angelmodde / Twenhövenweg',
-      'Wolbeck Schulzentrum',
-      'Wolbeck Markt',
-      'Von-Holte-Straße',
-      'Zumbuschstraße',
-      'Anton-Aulke-Straße',
-      'Wolbeck Nogatstraße'
-    ]
-  },
-  {
-    id: '6',
-    num: '6',
-    name: 'Kinderhaus / Coerde – Hiltrup',
-    shortDest: 'Coerde / Hiltrup',
-    color: '#0d9488',
-    stops: [
-      'Kinderhaus Schulzentrum',
-      'Coerde',
-      'Zentrum Nord',
-      'Hauptbahnhof',
-      'Gremmendorf',
-      'Hiltrup'
-    ]
-  },
-  {
-    id: 'N81',
-    num: 'N81',
-    name: 'NachtBus Eimermacherweg',
-    shortDest: 'NachtBus Kinderhaus',
-    color: '#312e81',
-    isNightRoute: true,
-    stops: [
-      'Eimermacherweg',
-      'Idenbrockplatz',
-      'Kinderhaus Schulzentrum',
-      'Brüningheide',
-      'Hauptbahnhof'
-    ]
-  },
-  {
-    id: '33',
-    num: '33',
-    name: 'Ringlinie ↻ (Uhrzeigersinn)',
-    shortDest: 'Ringlinie ↻',
-    color: '#e11d48',
-    isRing: true,
-    stops: [
-      'Hauptbahnhof',
-      'Ludgeriplatz',
-      'Coesfelder Kreuz',
-      'Franz-Hitze-Haus',
-      'Cheruskerring',
-      'Hansaring'
-    ]
-  },
-  {
-    id: '34',
-    num: '34',
-    name: 'Ringlinie ↺ (Gegenuhrzeiger)',
-    shortDest: 'Ringlinie ↺',
-    color: '#be123c',
-    isRing: true,
-    stops: [
-      'Hauptbahnhof',
-      'Hansaring',
-      'Cheruskerring',
-      'Franz-Hitze-Haus',
-      'Coesfelder Kreuz',
-      'Ludgeriplatz'
-    ]
-  }
+/**
+ * The lines of the game. Stops, their order and the destination on the display are the real ones of the
+ * Stadtwerke Münster (src/routeData.js, made by scripts/process_gtfs.py); here is only what the game adds.
+ */
+import { ROUTE_DATA } from './routeData.js';
+
+const LINES = [
+  { id: '16', name: 'Kinderhaus Brüningheide – Hauptbahnhof – Mecklenbeck', color: '#0077b6' },
+  { id: '9', name: 'Sprakel – Kinderhaus – Hauptbahnhof – Hiltrup', color: '#d97706' },
+  { id: '15', name: 'Kinderhaus Brüningheide – Hauptbahnhof – Albachten', color: '#16a34a' },
+  { id: '17', name: 'Kinderhaus Schulzentrum – Hauptbahnhof – Krögerweg', color: '#7c3aed' },
+  { id: '8', name: 'Coerde – Hauptbahnhof – Wolbeck', color: '#ea580c' },
+  { id: '6', name: 'Coerde – Hauptbahnhof – Hiltrup', color: '#0d9488' },
+  { id: 'N81', name: 'NachtBus Kinderhaus – Hauptbahnhof – Hiltrup', color: '#312e81', isNightRoute: true },
+  { id: '33', name: 'Ringlinie ↺ (gegen den Uhrzeigersinn)', color: '#e11d48', isRing: true },
+  { id: '34', name: 'Ringlinie ↻ (im Uhrzeigersinn)', color: '#be123c', isRing: true }
 ];
+
+/** `places`: [stop on the way there, stop on the way back] in the order of the way there; null = the bus passes without a stop. */
+export const ROUTES = LINES.map((line) => {
+  const { stops, dest } = ROUTE_DATA[line.id];
+  return { ...line, num: line.id, shortDest: dest[0], dest, places: stops.map((st) => (Array.isArray(st) ? st : [st, st])) };
+});
 
 /** All lengths in metres. The front section (with the front door) is identical for every bus. */
 export const BUS_TYPES = {

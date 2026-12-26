@@ -25,7 +25,7 @@ const trips = ROUTES.flatMap((route) => ['straight', 'real'].flatMap((mode) => [
 test('every line, stop, direction and track has its clips', () => {
   for (const { route, mode, rev, trip } of trips) {
     const why = `line ${route.id} ${mode} ${rev ? 'back' : 'there'}`;
-    exists(LINES.depart(route, trip.stops.at(-1).name), why);
+    exists(LINES.depart(route, trip.dest), why);
     exists(LINES.route(route), why);
     trip.stops.forEach((stop, i) => {
       exists(LINES.arrived(stop, true), why);
@@ -36,12 +36,15 @@ test('every line, stop, direction and track has its clips', () => {
   }
 });
 
-test('the announced destination is the last stop of this very trip', () => {
-  for (const { route, trip } of trips) {
-    const last = manifest.stops[trip.stops.at(-1).name];
-    assert.ok(LINES.depart(route, trip.stops.at(-1).name).includes(last.stop.replace(/^stop_/, 'to_')));
-  }
-  assert.equal(text(LINES.depart(ROUTES.find((r) => r.id === '17'), 'Hauptbahnhof')), 'Linie 17. nach Hauptbahnhof. Gute Fahrt!');
+test('the announced destination is the one on the real display', () => {
+  const said = (id, rev) => {
+    const { route, trip } = trips.find((t) => t.route.id === id && t.rev === rev);
+    return text(LINES.depart(route, trip.dest));
+  };
+  assert.equal(said('17', false), 'Linie 17. nach Krögerweg. Gute Fahrt!');
+  assert.equal(said('16', false), 'Linie 16. nach Mecklenbeck Meckmannweg. Gute Fahrt!');
+  assert.equal(said('16', true), 'Linie 16. nach Kinderhaus Brüningheide. Gute Fahrt!');
+  assert.equal(said('33', false), 'Linie 33. auf der Ringlinie. Gute Fahrt!');
 });
 
 test('every fixed sentence has its clip', () => {
@@ -52,7 +55,7 @@ test('every fixed sentence has its clip', () => {
     exists(LINES.red(g), 'red light');
     assert.equal(manifest.clips[g.clip].text, g.text);
   }
-  for (const phase of ['out', 'break', 'return', 'turn', 'none']) for (const kind of ['pee', 'drink']) exists(LINES.breakPhase(phase, kind), phase);
+  for (const phase of ['out', 'break', 'return', 'turn', 'none']) for (const kind of ['pee', 'drink']) for (const round of [false, true]) exists(LINES.breakPhase(phase, kind, round), phase);
   assert.deepEqual(LINES.breakPhase('stopping', 'pee'), []);
   for (const l of LIVERIES) {
     exists(LINES.livery(l), l.id);
@@ -84,7 +87,7 @@ test('slugs: same result as in Python, no two stops share one, none collides wit
     seen.set(ids.stop, name);
   }
   assert.ok(!seen.has('stop_first'));
-  assert.equal(seen.size, new Set(ROUTES.flatMap((r) => r.stops)).size);
+  assert.equal(seen.size, new Set(ROUTES.flatMap((r) => r.places.flat()).filter(Boolean)).size);
 });
 
 test('no recording lies around unlisted, and none is empty', () => {

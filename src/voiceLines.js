@@ -47,12 +47,12 @@ export const LINES = {
   garbage: () => ['garbage_truck'],
   plough: () => ['snow_plough'],
   // End of the line; the picture shows the same: 'out' | 'break' | 'return' | 'turn' | 'none'
-  breakPhase: (phase, kind) => ({
+  breakPhase: (phase, kind, round = false) => ({
     out: [kind === 'pee' ? 'break_pee' : 'break_cocoa'],
     break: kind === 'pee' ? [] : ['break_yummy'],
     return: ['break_return'],
-    turn: ['break_turn'],
-    none: ['break_back']
+    turn: [round ? 'break_round' : 'break_turn'],
+    none: [round ? 'continue_ride' : 'break_back']
   }[phase] || []),
   // Help
   hint: (key) => [{ gas: 'hint_gas_hold', doors: 'hint_doors', brake: 'hint_brake', go: 'hint_go' }[key]],

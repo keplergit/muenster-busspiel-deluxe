@@ -21,9 +21,10 @@ function mp3Seconds(name) {
 
 test('sounds are never spoken: no clip contains a sound word', () => {
   const words = /\b(ta+t[uüi]+\w*|tat[uü]ta\w*|blubb?\w*|brumm\w*|quak\w*|quiets\w*|m+h+|hm+|ups\w*|hui|piep\w*|ding|dong|zisch\w*|wusch|platsch|tr[öo]+t\w*|tu+t|bing|kl[ai]ck\w*|wau|miau|m[uü]+h|schl[uü]rf\w*|hatschi|puh|gluck\w*|plopp?|bumm?|peng|klingeling|ring|rumms|ratter\w*|tut)\b/i;
-  const { clips } = JSON.parse(read('public/audio/voice/manifest.json'));
+  const { clips, stops } = JSON.parse(read('public/audio/voice/manifest.json'));
+  const names = new Set(Object.values(stops).flatMap((ids) => Object.values(ids))); // "Orléans-Ring" is a street, not a bell
   for (const old of ['Tatütata! Die Polizei kommt!', 'Blubb blubb!', 'Mmmh, lecker!', 'Ups, vorbei!']) assert.match(old, words);
-  for (const [id, { text }] of Object.entries(clips)) assert.doesNotMatch(text, words, id);
+  for (const [id, { text }] of Object.entries(clips)) if (!names.has(id)) assert.doesNotMatch(text, words, id);
   assert.doesNotMatch(read('src/main.js'), /toast\([`'"][^`'"]*(Tatü|Ups|Blubb|Brumm|Quak)/);
 });
 

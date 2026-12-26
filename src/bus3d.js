@@ -3,7 +3,7 @@
  * Local axes: forward = -z, right = +x. A point `d` metres behind the front bumper lies at z = d - FRONT_M.
  */
 import * as THREE from 'three';
-import { BODY, busSpec, FRONT_M } from './busSpec.js';
+import { BODY, busSpec, FRONT_M, signRows } from './busSpec.js';
 import { liveryById, paintBusLabel, paintBusSide } from './liveries.js';
 import { DRIVER, dressFor } from './people.js';
 import { passengerMat, seatedGeometry } from './people3d.js';
@@ -663,14 +663,16 @@ export class Bus3D {
   }
 
   _displays(line, dest) {
+    const rows = signRows(dest);
+    const two = rows.length > 1;
     const set = (mat, canvas) => {
       mat.map?.dispose();
       mat.map = toTexture(canvas);
       mat.needsUpdate = true;
     };
-    set(this.mats.led, ledCanvas(1024, 184, [[line.num, 40, 260, 150], [dest, 330, 660, 104]]));
+    set(this.mats.led, ledCanvas(1024, 184, [[line.num, 40, 260, 150], [rows, 330, 660, two ? 84 : 104]]));
     set(this.mats.ledRear, ledCanvas(256, 128, [[line.num, 128, 230, 100, 'center']]));
-    set(this.mats.ledSide, ledCanvas(512, 96, [[line.num, 16, 130, 74], [dest, 160, 336, 52]]));
+    set(this.mats.ledSide, ledCanvas(512, 96, [[line.num, 16, 130, 74], [rows, 160, 336, two ? 44 : 52]]));
     if (!this.sideSign) {
       const g = new Kit();
       const x = HW - 0.004;

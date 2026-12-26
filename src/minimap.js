@@ -18,16 +18,17 @@ export function renderMinimap(canvas) {
   const size = canvas.width;
   const [px, py] = project(track, size);
   const winter = isWinter(state.visualStyle);
-  if (baseFor !== track.routeId + winter) {
-    baseFor = track.routeId + winter;
+  const look = `${track.routeId}_${state.reversed}_${winter}`;
+  if (baseFor !== look) {
+    baseFor = look;
     base = makeCanvas(size, size);
     const g = base.getContext('2d');
     g.fillStyle = winter ? '#eaf1fa' : '#cfe6c4';
     g.fillRect(0, 0, size, size);
     g.lineJoin = 'round';
     g.beginPath();
-    track.samples.forEach((s, i) => (i ? g.lineTo(px(s.x), py(s.z)) : g.moveTo(px(s.x), py(s.z))));
-    g.closePath();
+    track.samples.filter((s) => s.dist >= 0 && s.dist <= track.totalLength).forEach((s, i) => (i ? g.lineTo(px(s.x), py(s.z)) : g.moveTo(px(s.x), py(s.z))));
+    if (track.closed) g.closePath();
     g.strokeStyle = winter ? '#b9c8dc' : '#ffffff';
     g.lineWidth = 19;
     g.stroke();
@@ -35,7 +36,7 @@ export function renderMinimap(canvas) {
     g.lineWidth = 10;
     g.stroke();
     const r = track.stops.length > 20 ? 6 : 10;
-    for (const st of track.stops) {
+    for (const st of stops.map((s) => track.stops[s.physIdx])) {
       circle(g, px(st.x), py(st.z), r, '#0f7a3c');
       circle(g, px(st.x), py(st.z), r * 0.72, '#ffd200');
     }

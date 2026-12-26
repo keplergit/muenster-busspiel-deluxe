@@ -11,6 +11,8 @@ const SPECS = {
 
 /** The bus origin (= position on the track) lies 6 m behind the front bumper. */
 export const FRONT_M = 6;
+/** The destination display shows district and stop below each other: "Mecklenbeck / Meckmannweg". */
+export const signRows = (dest) => dest.split(/ (.+)/).filter(Boolean);
 export const BODY = { half: 1.275, skirt: 0.3, roof: 3.02, winBottom: 1.36, winTop: 2.56, wheelR: 0.48 };
 
 function splitPanes([from, to]) {

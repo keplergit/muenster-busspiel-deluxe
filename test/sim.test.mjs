@@ -163,7 +163,7 @@ for (const track of ['straight', 'real']) {
       t += DT;
       if (seen('turned') === 0) maxStep = Math.max(maxStep, Math.abs(state.tripM - last));
       last = state.tripM;
-      assert.ok(t < 900, 'finished in time');
+      assert.ok(t < 5400, 'finished in time');
       assert.ok(state.aboard.length <= 14);
       assert.ok(state.lat > 1.5 && state.lat < 4.2, 'stays in its own lane');
     }
@@ -311,4 +311,19 @@ test('turning round anywhere: the next stop is the one the bus has just passed',
     runUntil(() => state.turnaround.phase === 'none');
     assert.equal(currentTrip().stops[state.nextIdx].name, passed, `after ${seconds} s`);
   }
+});
+
+test('a ring line goes round again in the same direction', () => {
+  start({ route: ROUTES.findIndex((r) => r.id === '33'), track: 'real' });
+  const first = currentTrip();
+  state.tripM = first.length;
+  startTurnaround();
+  runUntil(() => state.turnaround.phase === 'none' && seen('turned') > 0);
+  assert.equal(state.reversed, false);
+  assert.equal(state.tripM, 0);
+  // In the middle of the ring the button still turns the bus round
+  state.tripM = 500;
+  startTurnaround();
+  runUntil(() => state.turnaround.phase === 'none' && seen('turned') > 1);
+  assert.equal(state.reversed, true);
 });

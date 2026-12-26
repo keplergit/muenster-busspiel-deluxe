@@ -44,7 +44,7 @@ function load(name) {
   const img = new Image();
   img.decoding = 'async';
   img.src = new URL(`../${FILES[name]}`, import.meta.url).href;
-  img.decode().then(() => {
+  entry.settled = img.decode().then(() => {
     entry.img = img;
     entry.state = 'ready';
     entry.waiting.splice(0).forEach((fn) => fn(img));
@@ -71,6 +71,14 @@ export function onReady(name, fn) {
 }
 
 export const prefetch = (names) => names.forEach(image);
+
+/** Resolves once everything that is visible in this view can be drawn (or failed to load), at the latest after `maxMs`. */
+export function styleReady(style, mode, night, maxMs) {
+  const other = night ? /-day$/ : /-(lit|night)$/;
+  const names = (NEEDED[style][mode] || []).filter((n) => !other.test(n));
+  if (names.map(image).every(Boolean)) return null;
+  return Promise.race([Promise.all(names.map((n) => entries.get(n).settled)), new Promise((done) => { setTimeout(done, maxMs); })]);
+}
 
 /** Pictures for the view the child is in, afterwards those for the other views of the same style. */
 export function prefetchStyle(style, mode) {

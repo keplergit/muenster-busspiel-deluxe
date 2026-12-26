@@ -6,8 +6,8 @@ import {
 import { activeSiren, closest, resetTraffic, trafficVehicles, updateTraffic } from './traffic.js';
 import { audio } from './audio.js';
 import { CORE, LINES, PRAISE, routeAheadIds } from './voiceLines.js';
-import { isWinter, nextStyle, styleOf } from './visualStyle.js';
-import { prefetchStyle } from './assets.js';
+import { isWinter, nextStyle, styleOf, STYLES, weatherAfter } from './visualStyle.js';
+import { prefetchStyle, styleReady } from './assets.js';
 import { LIVERIES, liveryById, paintBusSide } from './liveries.js';
 import { addStar, isUnlocked, progress, save } from './progress.js';
 import { fillIcons, ICONS } from './icons.js';
@@ -196,36 +196,71 @@ function crossFade() {
   const source = state.mode === 'depot' ? $('depotCanvas') : state.mode === '2d' ? $('canvas2d') : renderer3d.stillImage();
   const fade = $('styleFade');
   const box = source.getBoundingClientRect();
+  // Changed again while the last picture is still fading: keep what can be seen right now
+  const running = !fade.classList.contains('hidden') && fade.width === source.width && fade.height === source.height;
+  const rest = running ? [Object.assign(document.createElement('canvas'), { width: fade.width, height: fade.height }), Number(getComputedStyle(fade).opacity)] : null;
+  rest?.[0].getContext('2d').drawImage(fade, 0, 0);
   fade.width = source.width;
   fade.height = source.height;
   Object.assign(fade.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
-  fade.getContext('2d').drawImage(source, 0, 0);
+  const g = fade.getContext('2d');
+  g.drawImage(source, 0, 0);
+  if (rest) {
+    [, g.globalAlpha] = rest;
+    g.drawImage(rest[0], 0, 0);
+  }
   (state.mode === 'depot' ? $('depotCanvas') : $('container3d')).after(fade);
   fade.getAnimations().forEach((a) => a.cancel());
   fade.classList.remove('hidden');
-  fade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in-out' }).finished
-    .then(() => fade.classList.add('hidden'), () => {});
+  // Building the new world may take a moment. Only when its first picture stands behind the copy, the copy fades away.
+  const turn = (crossFade.turn = {});
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (turn !== crossFade.turn) return;
+    fade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: 'ease-in-out' }).finished
+      .then(() => fade.classList.add('hidden'), () => {});
+  }));
 }
 
-function setVisualStyle(style) {
-  if (style === state.visualStyle) return;
-  crossFade();
-  state.visualStyle = style;
-  save({ visualStyle: style });
-  prefetchStyle(style, state.mode);
+let wantedStyle = state.visualStyle; // may be ahead of the picture while the new world is still being loaded
+const PATIENCE_MS = 3000;
+
+async function setVisualStyle(style) {
+  if (style === wantedStyle) return;
+  wantedStyle = style;
   audio.pop();
   audio.say(LINES.style(style), 'ambient');
+  prefetchStyle(style, state.mode);
+  // Never half a winter with green trees: the old world stays until the pictures of the new one are there.
+  const loading = styleReady(style, state.mode, state.night, PATIENCE_MS);
   syncStyle();
+  if (loading) {
+    document.body.classList.add('style-loading');
+    await loading;
+  }
+  if (style !== wantedStyle) return; // tapped again in the meantime
+  document.body.classList.remove('style-loading');
+  if (style === state.visualStyle) return;
+  crossFade();
+  state.rain = weatherAfter(state.visualStyle, style, state.rain);
+  state.visualStyle = style;
+  save({ visualStyle: style });
+  syncStyle();
+  syncDrive();
+}
+
+/** The pictures of the other worlds are fetched in quiet moments, so that changing is quick and soft. */
+function prefetchOtherStyles() {
+  STYLES.filter((s) => s !== wantedStyle).forEach((s, i) => setTimeout(() => prefetchStyle(s, state.mode), 5000 + i * 4000));
 }
 
 function syncStyle() {
   document.body.dataset.style = state.visualStyle;
   all('[data-style]', $('styleSwitch')).forEach((b) => {
-    b.classList.toggle('selected', b.dataset.style === state.visualStyle);
-    b.setAttribute('aria-pressed', String(b.dataset.style === state.visualStyle));
+    b.classList.toggle('selected', b.dataset.style === wantedStyle);
+    b.setAttribute('aria-pressed', String(b.dataset.style === wantedStyle));
   });
   // Like the 2D/3D button: the picture shows what you get.
-  $('btnStyle').firstElementChild.innerHTML = ICONS[nextStyle(state.visualStyle)];
+  $('btnStyle').firstElementChild.innerHTML = ICONS[nextStyle(wantedStyle)];
   // Where it is cold enough, the same button makes it snow
   const winter = isWinter(state.visualStyle);
   $('btnRain').firstElementChild.innerHTML = winter ? ICONS.snowflake : ICONS.rain;
@@ -349,8 +384,8 @@ const EVENTS = {
     audio.pop();
     toast('Grün! Weiterfahren!', { say: state.gas ? null : LINES.green(), cls: 'urgent' });
   },
-  break({ phase, kind }) {
-    const say = LINES.breakPhase(phase, kind);
+  break({ phase, kind, round }) {
+    const say = LINES.breakPhase(phase, kind, round);
     if (phase === 'out') toast('Pause für den Busfahrer!', { say });
     if (phase === 'break') {
       if (kind === 'pee') audio.toiletFlush();
@@ -358,8 +393,8 @@ const EVENTS = {
       audio.say(say);
     }
     if (phase === 'return') toast('Der Busfahrer kommt zurück.', { say });
-    if (phase === 'turn') toast('Jetzt wenden wir!', { say });
-    if (phase === 'none') toast(`Zurück nach ${destination()}`, { say });
+    if (phase === 'turn') toast(round ? 'Noch eine Runde!' : 'Jetzt wenden wir!', { say });
+    if (phase === 'none') toast(round ? 'Weiter geht’s!' : `Zurück nach ${destination()}`, { say });
     syncDrive();
   },
   turned() {
@@ -659,7 +694,7 @@ onTap($('btnCharge'), () => {
 });
 onTap($('btnDepotHorn'), honk, true);
 all('[data-style]', $('styleSwitch')).forEach((b) => onTap(b, () => setVisualStyle(b.dataset.style)));
-onTap($('btnStyle'), () => setVisualStyle(nextStyle(state.visualStyle)));
+onTap($('btnStyle'), () => setVisualStyle(nextStyle(wantedStyle)));
 
 // ================================================================ driving controls
 
@@ -862,7 +897,7 @@ all('.setting').forEach((b) => b.addEventListener('click', async () => {
       b.querySelector('small').textContent = 'Geht hier nicht. Tipp: „Zum Home-Bildschirm“ hinzufügen.';
     }
   } else if (key === 'storybook' || key === 'snow') {
-    setVisualStyle(state.visualStyle !== key ? key : key === 'snow' ? 'storybook' : 'realistic');
+    setVisualStyle(wantedStyle !== key ? key : key === 'snow' ? 'storybook' : 'realistic');
   } else if (key === 'real') {
     chooseTrack(state.trackMode === 'real' ? 'straight' : 'real');
   } else {
@@ -1107,6 +1142,7 @@ if (window.earlyGo) setMode(view);
 const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 300));
 idle(() => {
   prefetchStyle(state.visualStyle, 'depot');
+  prefetchOtherStyles();
   audio.loadSounds();
   audio.load(CORE);
   prepareVoices();

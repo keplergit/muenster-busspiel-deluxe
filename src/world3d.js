@@ -184,7 +184,7 @@ export class World3D {
       return { s0, s1: s0 + len, x: mid.x, z: mid.z, items: [], group: null, extras: null, signals: [] };
     });
     const pieceAt = (s) => pieces[Math.max(0, Math.min(n - 1, Math.floor((s - from) / len)))];
-    const clear = track.closed ? roadDistance(track.samples) : (x, z, min) => Math.abs(x) > min;
+    const clear = track.straight ? (x, z, min) => Math.abs(x) > min : roadDistance(track.samples);
 
     // Houses: landmarks first, everything else fills the gaps
     const placed = [];
@@ -205,7 +205,7 @@ export class World3D {
     for (const st of track.stops) {
       const def = LANDMARKS[st.landmark];
       // The far side of the road, so that nothing hides it
-      if (def) for (const [ds, side] of [[0, -1], [10, -1], [-10, -1], [0, 1]]) if (put(st.dist + ds, side, def, st.landmark, hash32(st.name))) break;
+      if (def) for (const [ds, side] of [[0, -1], [10, -1], [-10, -1], [0, 1]]) if (put(st.dist + ds, side, def, st.landmark, hash32(st.names[0] || st.names[1]))) break;
     }
     const kinds = Object.keys(HOUSES);
     for (const side of [-1, 1]) {
@@ -243,7 +243,10 @@ export class World3D {
       const side = i % 2 ? 1 : -1;
       if (!nearZebra(s, 3)) pieceAt(s).items.push({ type: 'lamp', side, s: nearStop(s, 9) ? s + 11 : s });
     }
-    for (const st of track.stops) for (const dir of [1, -1]) pieceAt(st.dist).items.push({ type: 'stop', s: st.dist, dir, name: st.name, seed: hash32(st.name, dir) });
+    for (const st of track.stops) {
+      // Way there: right side, way back: left side. Not every stop exists on both.
+      st.names.forEach((name, i) => name && pieceAt(st.dist).items.push({ type: 'stop', s: st.dist, dir: i ? -1 : 1, name, seed: hash32(name, i ? -1 : 1) }));
+    }
     getCrossings(track).forEach((s, physIdx) => pieceAt(s).items.push({ type: 'zebra', s, physIdx }));
     return pieces;
   }
@@ -373,7 +376,7 @@ export class World3D {
 
   _street(k, { s0, s1 }) {
     const { track } = this;
-    const step = track.closed ? 2.8 : 14;
+    const step = track.straight ? 14 : 2.8;
     const n = Math.max(1, Math.round((s1 - s0) / step));
     const row = Array.from({ length: n + 1 }, (_, i) => {
       const s = s0 + ((s1 - s0) * i) / n;

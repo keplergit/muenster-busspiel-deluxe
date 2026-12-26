@@ -345,6 +345,8 @@ export function startTurnaround() {
   state.service = null;
   ta.breakKind = ta.breakKind === 'pee' ? 'drink' : 'pee';
   ta.swapped = false;
+  // A ring line has no end: after the break it goes round once more.
+  ta.round = Boolean(getRoute().isRing) && currentTrip().length - state.tripM < 1;
   setPhase(state.speedMs > 0.05 ? 'stopping' : 'out');
 }
 
@@ -354,7 +356,7 @@ function setPhase(phase) {
   ta.timer = 0;
   if (phase === 'out') openDoors();
   if (phase === 'turn') closeDoors();
-  emit('break', { phase, kind: ta.breakKind });
+  emit('break', { phase, kind: ta.breakKind, round: ta.round });
 }
 
 function stepTurnaround(dt) {
@@ -373,7 +375,7 @@ function stepTurnaround(dt) {
     // The screen is covered right now: put the bus on the other side of the road.
     ta.swapped = true;
     const { length } = currentTrip();
-    state.reversed = !state.reversed;
+    if (!ta.round) state.reversed = !state.reversed;
     state.tripNo++;
     placeOnTrip(length - state.tripM);
     emit('turned');

@@ -1,6 +1,6 @@
 /** The player's bus from the side, in centimetres. Front bumper at x = 0, driving towards +x, road at y = 0. */
 import { BUS_TYPES } from './routes.js';
-import { BODY, busSpec } from './busSpec.js';
+import { BODY, busSpec, signRows } from './busSpec.js';
 import { liveryById, paintBusLabel, paintBusSide } from './liveries.js';
 import { drawHead } from './people2d.js';
 import { DRIVER } from './people.js';
@@ -178,8 +178,9 @@ function shell(o, spec, ppcm) {
   g.font = `900 33px ${FONT}`;
   g.fillText(o.line.num, -90, 1);
   const numW = g.measureText(o.line.num).width;
-  g.font = `700 21px ${FONT}`;
-  g.fillText(o.dest, -80 + numW, 1, 168 - numW);
+  const rows = signRows(o.dest);
+  g.font = `700 ${rows.length > 1 ? 18 : 21}px ${FONT}`;
+  rows.forEach((row, i) => g.fillText(row, -82 + numW, rows.length > 1 ? -8 + i * 18 : 1, 172 - numW));
   g.restore();
 
   if (!real) {

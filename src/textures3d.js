@@ -308,7 +308,8 @@ export function ledCanvas(w, h, parts) {
     for (const [text, x, width, size, align = 'left'] of parts) {
       g.font = `900 ${size}px ${FONT}`;
       g.textAlign = align;
-      g.fillText(text, x, h / 2 + size * 0.06, width);
+      const rows = [text].flat();
+      rows.forEach((row, i) => g.fillText(row, x, h / 2 + size * (0.06 + i - (rows.length - 1) / 2), width));
     }
     g.fillStyle = 'rgba(5,8,12,.28)';
     for (let x = 0; x < w; x += 4) g.fillRect(x, 0, 1, h);

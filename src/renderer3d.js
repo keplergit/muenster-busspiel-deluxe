@@ -237,7 +237,7 @@ export class Renderer3D {
     // Bus
     const cockpit = state.cam3d === 'cockpit';
     const away = ['out', 'break', 'return'].includes(state.turnaround.phase);
-    this.bus.ensure(state, getRoute(), trip.stops.at(-1).name);
+    this.bus.ensure(state, getRoute(), trip.dest);
     this.bus.place(pose, state.lat, state.yawOff);
     this.bus.update(state, { blink: blinkers(), cockpit, driverAway: away, night });
     this.curve = -this.bus.curve;

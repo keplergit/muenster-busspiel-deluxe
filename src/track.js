@@ -3,7 +3,7 @@
  * `s` is the position along the track, `tripM` the metres driven on the current trip.
  */
 import { ROUTES } from './routes.js';
-import { getRealTrack, landmarkForStop } from './realTrack.js';
+import { buildRealTrack, landmarkOf } from './realTrack.js';
 
 export const STOP_DISTANCE_M = 140;
 export const ROAD = { half: 5.4, curb: 5.7, bike: 7.4, walk: 9.8, lane: 2.75, kerbLane: 4.0 };
@@ -11,29 +11,26 @@ export const ROAD = { half: 5.4, curb: 5.7, bike: 7.4, walk: 9.8, lane: 2.75, ke
 export const CROSSING_GAP_M = 10.5;
 
 const STEP_M = 4.5;
-const straightCache = new Map();
+const trackCache = new Map();
 const tripCache = new Map();
 
 function buildStraightTrack(route) {
-  const totalLength = (route.stops.length - 1) * STOP_DISTANCE_M;
+  const places = route.isRing ? [...route.places, route.places[0]] : route.places; // a ring ends where it began
+  const totalLength = (places.length - 1) * STOP_DISTANCE_M;
   const n = Math.round(totalLength / STEP_M);
   const samples = Array.from({ length: n + 1 }, (_, i) => ({
     x: 0, z: -(i / n) * totalLength, dist: (i / n) * totalLength, tx: 0, tz: -1, rx: 1, rz: 0
   }));
-  const stops = route.stops.map((name, i) => ({
-    name, dist: i * STOP_DISTANCE_M, x: 0, z: -i * STOP_DISTANCE_M, landmark: landmarkForStop(route.id, name)
+  const stops = places.map((names, i) => ({
+    names, dist: i * STOP_DISTANCE_M, x: 0, z: -i * STOP_DISTANCE_M, landmark: landmarkOf(names)
   }));
-  return { routeId: route.id, closed: false, samples, stops, totalLength, bounds: { minX: 0, maxX: 0, minZ: -totalLength, maxZ: 0 } };
+  return { routeId: route.id, closed: false, straight: true, samples, stops, totalLength, bounds: { minX: 0, maxX: 0, minZ: -totalLength, maxZ: 0 } };
 }
 
 export function getTrack(route, trackMode) {
-  if (trackMode === 'real') {
-    const t = getRealTrack(route.id);
-    t.closed = true;
-    return t;
-  }
-  if (!straightCache.has(route.id)) straightCache.set(route.id, buildStraightTrack(route));
-  return straightCache.get(route.id);
+  const key = `${route.id}_${trackMode}`;
+  if (!trackCache.has(key)) trackCache.set(key, trackMode === 'real' ? buildRealTrack(route) : buildStraightTrack(route));
+  return trackCache.get(key);
 }
 
 /** Position, forward tangent, right normal, yaw and curvature at `s`. Open tracks continue straight on beyond their ends. */
@@ -101,7 +98,8 @@ export function getCrossings(track) {
 }
 
 /**
- * The timetable of one trip: all stops and crossings in driving order.
+ * The timetable of one trip: all stops and crossings in driving order. Some stops are only served in one direction.
+ * `dest` = what the display of the bus says.
  * `at` = trip metres at which the bus centre stands correctly.
  */
 export function getTrip(route, trackMode, reversed) {
@@ -110,9 +108,9 @@ export function getTrip(route, trackMode, reversed) {
   const track = getTrack(route, trackMode);
   const L = track.totalLength;
 
-  let stops = track.stops.map((st, i) => ({ name: st.name, s: st.dist, landmark: st.landmark, physIdx: i }));
+  let stops = track.stops.map((st, i) => ({ name: st.names[reversed ? 1 : 0], s: st.dist, landmark: st.landmark, physIdx: i }));
   if (track.closed) stops.push({ ...stops[0], s: L });
-  stops = stops.map((st) => ({ ...st, at: reversed ? L - st.s : st.s })).sort((a, b) => a.at - b.at);
+  stops = stops.filter((st) => st.name).map((st) => ({ ...st, at: reversed ? L - st.s : st.s })).sort((a, b) => a.at - b.at);
   stops.forEach((st, i) => {
     st.idx = i;
     st.isTerminus = i === stops.length - 1;
@@ -123,7 +121,7 @@ export function getTrip(route, trackMode, reversed) {
     .sort((a, b) => a.at - b.at);
   crossings.forEach((c, i) => { c.idx = i; });
 
-  const trip = { route, track, reversed, length: L, stops, crossings };
+  const trip = { route, track, reversed, length: L, stops, crossings, dest: route.dest[reversed ? 1 : 0] };
   tripCache.set(key, trip);
   return trip;
 }

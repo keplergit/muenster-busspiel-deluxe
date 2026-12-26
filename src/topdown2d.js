@@ -110,15 +110,17 @@ function* place(track, { trees, houses }, from) {
     }
   };
   // Outwards from the bus in both directions
-  const nh = Math.floor((track.totalLength - 8) / 15) + 1;
-  const nt = Math.floor(track.totalLength / 7) + 1;
-  const h0 = Math.round((from - 8) / 15);
-  const t0 = Math.round(from / 7);
+  const begin = track.samples[0].dist; // open roads go on behind the last stops
+  const length = track.closed ? track.totalLength : track.samples.at(-1).dist - begin;
+  const nh = Math.floor((length - 8) / 15) + 1;
+  const nt = Math.floor(length / 7) + 1;
+  const h0 = Math.round((from - begin - 8) / 15);
+  const t0 = Math.round((from - begin) / 7);
   const wrap = (i, n) => ((i % n) + n) % n;
   for (let k = 0; k <= Math.max(nh, nt) / 2 + 1; k++) {
     for (const i of k ? [k, -k] : [0]) {
-      if (Math.abs(i) <= nh / 2 && !(i === -nh / 2)) house(8 + wrap(h0 + i, nh) * 15);
-      if (Math.abs(i) <= nt / 2 && !(i === -nt / 2)) tree(wrap(t0 + i, nt) * 7);
+      if (Math.abs(i) <= nh / 2 && !(i === -nh / 2)) house(begin + 8 + wrap(h0 + i, nh) * 15);
+      if (Math.abs(i) <= nt / 2 && !(i === -nt / 2)) tree(begin + wrap(t0 + i, nt) * 7);
     }
     houses.sort((p, q) => p.z - q.z); // the painted fronts overlap towards the bottom of the screen
     yield;
@@ -259,15 +261,15 @@ export class TopDown {
 
   _road(ctx, track, cam, reach) {
     const { samples } = track;
-    const n = samples.length;
+    const n = track.closed ? samples.length : samples.length - 1; // pieces between two samples
     const near = samples.map((s) => Math.abs(s.x - cam.x) < reach + 8 && Math.abs(s.z - cam.z) < reach + 8);
     const path = new Path2D();
     // Begin outside the picture, otherwise there is a gap where the ring closes
-    const first = Math.max(0, near.indexOf(false));
+    const first = track.closed ? Math.max(0, near.indexOf(false)) : 0;
     let drawing = false;
     for (let k = 0; k < n; k++) {
       const i = (first + k) % n;
-      const j = (i + 1) % n;
+      const j = (i + 1) % samples.length;
       if (!near[i] && !near[j]) {
         drawing = false;
         continue;
@@ -276,7 +278,7 @@ export class TopDown {
       drawing = true;
       path.lineTo(samples[j].x, samples[j].z);
     }
-    if (!near.includes(false)) path.closePath();
+    if (track.closed && !near.includes(false)) path.closePath();
     ctx.lineJoin = 'round';
     ctx.lineCap = 'butt';
     const line = (w, color) => {

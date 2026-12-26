@@ -212,7 +212,7 @@ export class Renderer2D {
     const bounce = state.speedMs > 0.5 ? Math.sin(state.odoM * 1.9) * 0.7 : bus.isElectric ? 0 : Math.sin(state.time * 34) * 0.35;
     const busOpts = {
       type: state.busType, livery: state.livery, tyre: state.tyre, rim: state.rim, line: getRoute(), facing: dir, time: state.time,
-      dest: trip.stops.at(-1).name,
+      dest: trip.dest,
       doorAnim: state.doorAnim, kneel: state.kneel, pitch, bounce, aboard: state.aboard,
       light: state.light || night, night, braking: state.brake || state.speedMs === 0,
       blink: blinkers(), rain: state.rain, snow: winter(), wiper: state.wiperAngle, honk: state.honkFlash,
@@ -723,7 +723,10 @@ function skylineTiles(style, night, rain, pxm) {
   const key = [style, night, rain, pxm.toFixed(1)].join('_');
   if (skyline?.key === key) return skyline;
   const real = style === 'realistic';
-  const [far, mid, light] = night
+  const white = isWinter(style); // only seen until the painting is there
+  const [far, mid, light] = white
+    ? (night ? ['#3b4a72', '#51658c', '#7387ab'] : ['#b9cbdb', '#c3d1de', '#f4f8fc'])
+    : night
     ? (real ? ['#22304f', '#131d33', '#1b2741'] : ['#3b4a72', '#2c3c5e', '#3a4b70'])
     : rain
       ? (real ? ['#a3aeb6', '#71806f', '#84937f'] : ['#a9b7c0', '#8fa58f', '#a2b69f'])
@@ -761,7 +764,7 @@ function skylineTiles(style, night, rain, pxm) {
     }
   }
   // Roofs of the next street between the trees
-  const [wall, roof] = night ? ['#1d2538', '#161c2c'] : rain ? ['#8b8480', '#6d625e'] : ['#b29a8a', '#94685a'];
+  const [wall, roof] = white ? (night ? ['#1d2538', '#8293b3'] : ['#b8a79b', '#f2f6fb']) : night ? ['#1d2538', '#161c2c'] : rain ? ['#8b8480', '#6d625e'] : ['#b29a8a', '#94685a'];
   for (const [dx, w, h] of [[2.8, 4.2, 1.5], [12.4, 3.6, 1.7], [20.3, 4.4, 1.4], [30.4, 3.8, 1.6]]) {
     const x0 = dx * pxm;
     const y0 = woods.height;

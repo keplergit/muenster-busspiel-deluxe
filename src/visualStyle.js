@@ -8,6 +8,8 @@ export const nextStyle = (style) => STYLES[(STYLES.indexOf(styleOf(style)) + 1) 
 /** The snow world is the picture book in winter: pen lines and watercolour, but snow on everything. */
 export const isPainted = (style) => style !== 'realistic';
 export const isWinter = (style) => style === 'snow';
+/** Falling snow stays in the snow world and rain in the others: whoever crosses the border arrives in quiet weather. */
+export const weatherAfter = (from, to, falling) => falling && isWinter(from) === isWinter(to);
 
 /** All styles have exactly the same keys (checked by a test). [top, bottom] = gradient. */
 export const LOOK_2D = {

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { LOOK_2D, LOOK_3D, STYLES, nextStyle, styleOf } from '../src/visualStyle.js';
+import { LOOK_2D, LOOK_3D, STYLES, nextStyle, styleOf, weatherAfter } from '../src/visualStyle.js';
+import { signRows } from '../src/busSpec.js';
 
 const KEY = 'busspiel-ms-v2';
 let copy = 0;
@@ -67,4 +68,16 @@ test('every style has its picture and its button in the depot', async () => {
     assert.match(icons, new RegExp(`\\b${style}\\b`));
     assert.ok(page.includes(`data-style="${style}"`), style);
   }
+});
+
+test('snowfall never turns into rain and rain never into snowfall when the world changes', () => {
+  assert.equal(weatherAfter('snow', 'storybook', true), false);
+  assert.equal(weatherAfter('realistic', 'snow', true), false);
+  assert.equal(weatherAfter('storybook', 'realistic', true), true, 'between the two summer worlds it goes on raining');
+  for (const from of STYLES) for (const to of STYLES) assert.equal(weatherAfter(from, to, false), false);
+});
+
+test('the display of the bus shows long destinations in two rows', () => {
+  assert.deepEqual(signRows('Mecklenbeck Meckmannweg'), ['Mecklenbeck', 'Meckmannweg']);
+  assert.deepEqual(signRows('Coerde'), ['Coerde']);
 });

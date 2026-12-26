@@ -81,6 +81,6 @@ export const getRoute = () => ROUTES[state.routeIdx] || ROUTES[0];
 export const getBus = () => BUS_TYPES[state.busType] || BUS_TYPES.ebus;
 export const currentTrip = () => getTrip(getRoute(), state.trackMode, state.reversed);
 /** The name on the display and in the announcement: where this very trip ends. */
-export const destination = () => currentTrip().stops.at(-1).name;
+export const destination = () => currentTrip().dest;
 export const nextStop = () => currentTrip().stops[state.nextIdx];
 export const breakActive = () => state.turnaround.phase !== 'none';
