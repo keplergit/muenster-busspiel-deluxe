@@ -32,6 +32,9 @@ function gableRoof(k, w, d, y, ridge, color, over = 0.5) {
   const u = '#efe9de';
   k.quad('matte', [hw, drop - 0.16, z1], [hw, drop - 0.16, z0], [0, ridge - 0.16, z0], [0, ridge - 0.16, z1], u);
   k.quad('matte', [-hw, drop - 0.16, z0], [-hw, drop - 0.16, z1], [0, ridge - 0.16, z1], [0, ridge - 0.16, z0], u);
+  // Boards along the eaves, so nobody looks between the tiles and the underside
+  k.quad('matte', [hw, drop - 0.16, z0], [hw, drop - 0.16, z1], [hw, drop, z1], [hw, drop, z0], WHITE);
+  k.quad('matte', [-hw, drop - 0.16, z1], [-hw, drop - 0.16, z0], [-hw, drop, z0], [-hw, drop, z1], WHITE);
   for (const [z, s] of [[z0, 1], [z1, -1]]) {
     for (const q of [1, -1]) {
       const pts = [[q * hw, drop - 0.16, z], [q * hw, drop + 0.02, z], [0, ridge + 0.02, z], [0, ridge - 0.16, z]];
@@ -42,10 +45,8 @@ function gableRoof(k, w, d, y, ridge, color, over = 0.5) {
 }
 
 function eavesRoof(k, w, d, y, ridge, color, over = 0.5) {
-  k.at(0, 0, 0, 0, () => {
-    const rot = new THREE.Matrix4().makeRotationY(Math.PI / 2);
-    k.at(-w / 2, 0, -d / 2, rot, () => gableRoof(k, d, w, y, ridge, color, over));
-  });
+  // Turned by 90 degrees the roof grows towards -x, so it starts at the right end of the house.
+  k.at(w / 2, 0, -d / 2, Math.PI / 2, () => gableRoof(k, d, w, y, ridge, color, over));
 }
 
 function chimney(k, x, y, z, h = 1.5) {
@@ -222,6 +223,7 @@ export const HOUSES = {
           k.box('matte', x, h + (s + 1) * 0.82, -0.3, w + 0.12, 0.1, 0.72, '#b89a6c');
         }
         k.at(x, 0, -0.4, 0, () => gableRoof(k, 5.0, 9.4, h, h + 3.6, ROOF[i % 3], 0.05));
+        k.tri('matte', [x + 2.57, h, -9.8], [x - 2.57, h, -9.8], [x, h + 3.55, -9.8], c);
         for (const s of [-1, 0, 1]) for (const y of [3.9, 6.2]) win(k, lit(rnd), x + s * 1.5, y, 1.05, 1.5);
         win(k, lit(rnd), x, h + 0.7, 1.1, 1.3);
       }
@@ -261,8 +263,8 @@ export const LANDMARKS = {
       k.at(-2.4, 0, 0, 0, () => onSide(k, -1, 5.5, 26, () => { for (let x = -10; x < 11; x += 4) win(k, WIN.church, x, 2.2, 1.4, 4.2); }));
       // Tower with a copper spire
       k.box('brick', 6.2, 0, -3.4, 6.2, 21, 6.2, c, { tile: 2 });
-      k.box('matte', 6.2, 21, -3.4, 6.7, 0.5, 6.7, '#e8dcc6');
-      k.cyl('matte', 6.2, 21.5, -3.4, 4.6, 0.05, 13, '#5fae9b', 4, false);
+      k.box('matte', 6.2, 21, -3.4, 6.7, 0.5, 6.7, '#e8dcc6', { bottom: true });
+      k.at(6.2, 21.5, -3.4, Math.PI / 4, () => k.cyl('matte', 0, 0, 0, 4.6, 0.05, 13, '#5fae9b', 4, false)); // corners above corners
       k.at(6.2, 0, -0.3, 0, () => {
         k.at(0, 18.4, 0.08, new THREE.Matrix4().makeRotationX(Math.PI / 2), () => {
           k.disc('matte', 0, 0, 0, 1.5, '#fbfaf5', 24);
@@ -402,6 +404,7 @@ export const LANDMARKS = {
       for (const x of [-3.6, 3.9]) {
         k.cyl('matte', x, 0, 4.2, 0.05, 0.05, 2.5, '#ffffff', 6);
         k.cyl('matte', x, 2.3, 4.2, 1.35, 0.05, 0.5, x < 0 ? '#e2452f' : '#ffcf33', 10, false);
+        k.at(x, 2.3, 4.2, new THREE.Matrix4().makeRotationX(Math.PI), () => k.disc('matte', 0, 0, 0, 1.35, x < 0 ? '#c23a26' : '#e0b32c', 10));
         k.cyl('matte', x, 0.68, 4.2, 0.5, 0.5, 0.06, '#a8713d', 12);
       }
     }

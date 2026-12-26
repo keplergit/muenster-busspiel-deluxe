@@ -119,4 +119,6 @@ export function updateTraffic(dt, onEmergency) {
 }
 
 /** The emergency vehicle to hear right now, if any. */
+/** The closest vehicle of this type, e.g. to hear it. */
+export const closest = (type) => trafficVehicles.filter((v) => v.type === type).sort((a, b) => Math.abs(a.rel) - Math.abs(b.rel))[0] || null;
 export const activeSiren = () => trafficVehicles.find((v) => v.isEmergency && v.rel < 130 && v.rel > -60) || null;

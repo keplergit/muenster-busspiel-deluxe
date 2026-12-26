@@ -3,7 +3,7 @@ import { breakActive, currentTrip, destination, getBus, getRoute, nextStop, stat
 import {
   advanceBreak, blinkers, breakProgress, getHint, onSimEvent, pressDoors, resetTrip, setBrake, setGas, startTurnaround, step
 } from './sim.js';
-import { activeSiren, resetTraffic, trafficVehicles, updateTraffic } from './traffic.js';
+import { activeSiren, closest, resetTraffic, trafficVehicles, updateTraffic } from './traffic.js';
 import { audio } from './audio.js';
 import { CORE, LINES, PRAISE, routeAheadIds } from './voiceLines.js';
 import { otherStyle, styleOf } from './visualStyle.js';
@@ -321,6 +321,7 @@ const EVENTS = {
     else toast(praise.text, { say: LINES.served(boarded, praise) });
     if (stop.isTerminus) {
       audio.fanfare();
+      audio.applause();
       confetti(160);
     }
     giveStar();
@@ -332,7 +333,7 @@ const EVENTS = {
     updateBand();
   },
   missed(stop) {
-    toast(`Ups! Da war ${stop.name}.`, { say: LINES.missed() });
+    toast(`Vorbei! Da war ${stop.name}.`, { say: LINES.missed() });
     prepareVoices();
     updateBand();
   },
@@ -349,7 +350,7 @@ const EVENTS = {
     if (phase === 'out') toast('Pause für den Busfahrer!', { say });
     if (phase === 'break') {
       if (kind === 'pee') audio.toiletFlush();
-      else audio.slurp();
+      else audio.cocoa();
       audio.say(say);
     }
     if (phase === 'return') toast('Der Busfahrer kommt zurück.', { say });
@@ -476,7 +477,7 @@ for (const livery of LIVERIES) {
       return;
     }
     chooseLivery(livery.id);
-    audio.bubbles();
+    audio.pop();
     audio.say(LINES.livery(livery), 'ambient');
   });
   $('paintPicker').append(btn);
@@ -633,14 +634,18 @@ onTap($('btnWash'), () => {
   state.washing = !state.washing;
   state.charging = false;
   if (state.washing) {
-    audio.bubbles();
+    audio.wash();
     audio.say(LINES.wash(false), 'ambient');
-  } else audio.click();
+  } else {
+    audio.stop('wash');
+    audio.click();
+  }
   syncDepot();
 });
 onTap($('btnCharge'), () => {
   state.charging = !state.charging;
   state.washing = false;
+  audio.stop('wash');
   if (state.charging) {
     if (state.batteryPct > 95) state.batteryPct = 40;
     audio.zap();
@@ -1028,7 +1033,7 @@ function loop(nowMs) {
     // Slow tablets: several small steps instead of one big jump.
     for (let rest = dt; rest > 0.0005; rest -= 1 / 30) step(Math.min(rest, 1 / 30));
     updateTraffic(dt, (v) => {
-      toast({ fire: 'Die Feuerwehr kommt!', ambulance: 'Ein Rettungswagen!', police: 'Die Polizei kommt!' }[v.type], { say: LINES.siren(v.type) });
+      toast({ fire: 'Die Feuerwehr kommt!', ambulance: 'Ein Rettungswagen kommt!', police: 'Die Polizei kommt!' }[v.type], { say: LINES.siren(v.type) });
     });
 
     if (state.mode === '3d') renderer3d.render(dt);
@@ -1036,7 +1041,7 @@ function loop(nowMs) {
 
     audio.update({
       speedMs: state.speedMs, accel: state.accelMs2, isElectric: getBus().isElectric,
-      driving: !breakActive(), rain: state.rain, siren: activeSiren()
+      driving: !breakActive(), rain: state.rain, siren: activeSiren(), garbage: closest('garbage')
     });
     const b = blinkers();
     if ((b.left || b.right) !== wasBlink) {
@@ -1097,6 +1102,7 @@ if (window.earlyGo) setMode(view);
 const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 300));
 idle(() => {
   prefetchStyle(state.visualStyle, 'depot');
+  audio.loadSounds();
   audio.load(CORE);
   prepareVoices();
   if (view === '3d') load3d();

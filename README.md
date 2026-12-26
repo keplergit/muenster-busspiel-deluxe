@@ -64,6 +64,15 @@ npm test                                             # prüft, ob jeder Satz sei
 
 Das braucht einmalig Internet, das Spiel selbst nicht.
 
+### Geräusche
+Martinshorn, Hupe, Türen, Motor, Regen, Enten, Waschstraße und so weiter sind echte Aufnahmen in `public/audio/sfx/` (das sanfte Zischen beim Türschließen und das Bürstenrauschen erzeugt das Skript selbst), Lautstärken und Schleifen stehen in `src/sounds.js`. Geräusche werden nie gesprochen (kein „Tatütata“), ein Test achtet darauf. Nur der Elektromotor, das Rollen der Reifen und die kleinen Töne der Knöpfe entstehen im Browser.
+Die Originale liegen in `art/sounds/`. So werden daraus die fertigen Dateien:
+
+```bash
+pip install numpy soundfile av
+python scripts/process_sounds.py
+```
+
 ### Bilder
 Die Originale liegen in `art/source/`. `scripts/process_assets.py` macht daraus alles in `public/assets/` und `src/wimmelData.js`: Ränder nahtlos, Häuser freigestellt, erleuchtete Fenster für den Abend, kleine WebP-Dateien.
 
@@ -77,5 +86,7 @@ python scripts/process_assets.py
 ## Quellen
 - 3D: [three.js](https://threejs.org) (MIT-Lizenz, liegt dem Spiel bei)
 - Stimme: mit `edge-tts` erzeugte Aufnahmen (Microsoft-Stimme). Vor einer Veröffentlichung die Nutzungsbedingungen prüfen.
+- Geräusche: [BigSoundBank.com](https://bigsoundbank.com) von Joseph Sardin (CC0, die Dateinamen in `art/sounds/` sind die Nummern dort)
+- Enten: „Anas platyrhynchos – Mallard XC62258“ von Jonathon Jongsma, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Anas_platyrhynchos_-_Mallard_XC62258.mp3) / xeno-canto, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), gekürzt und in der Lautstärke angepasst; `quack.mp3` steht unter derselben Lizenz
 - Gemalte Bilder in `art/source/`: mit einem KI-Bildgenerator erstellt
 - Privates Projekt, keine Verbindung zu den Stadtwerken Münster

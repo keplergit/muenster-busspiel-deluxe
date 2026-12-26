@@ -129,6 +129,7 @@ def build_clip_catalog() -> dict[str, str]:
             clips[f"pick_route_{rsl}"] = f"Linie {spoken_num}. {dest}."
             clips[f"depart_{rsl}"] = f"Linie {spoken_num} nach {dest}. Gute Fahrt!"
 
+    # Sounds are never spoken (no "Tatütata", no "Blubb"): there are real recordings for them, see process_sounds.py.
     # 3. Fixed game phrases, praise, numbers, hints, events, traffic, workshop, style modes
     fixed = {
         # Praise
@@ -151,7 +152,7 @@ def build_clip_catalog() -> dict[str, str]:
         "stop_first": "Erst anhalten, dann Türen auf!",
         "people_waiting": "Die Leute warten! Mach die Türen auf.",
         "wait_boarding": "Moment, es steigen noch Leute ein!",
-        "missed_stop": "Ups! Da war eine Haltestelle. Macht nichts, wir fahren weiter.",
+        "missed_stop": "Vorbei! Da war eine Haltestelle. Macht nichts, wir fahren weiter.",
         "haltestelle_word": "Haltestelle",
         "endhaltestelle_word": "Endhaltestelle.",
         "alle_aussteigen": "Alle bitte aussteigen!",
@@ -164,7 +165,7 @@ def build_clip_catalog() -> dict[str, str]:
         # Break & turnaround
         "break_pee": "Der Busfahrer muss mal Pipi!",
         "break_cocoa": "Der Busfahrer macht eine Kakaopause!",
-        "break_yummy": "Mmmh, lecker!",
+        "break_yummy": "Der Kakao ist lecker!",
         "break_return": "Der Busfahrer kommt zurück.",
         "break_turn": "Jetzt wenden wir!",
         "break_back": "Und jetzt fahren wir wieder zurück!",
@@ -193,7 +194,7 @@ def build_clip_catalog() -> dict[str, str]:
         "unlock_bee": "Hurra! Der Bienen-Bus!",
         "unlock_space": "Hurra! Der Weltraum-Bus!",
         # Depot & workshop
-        "wash_start": "Blubb blubb! Der Bus wird sauber.",
+        "wash_start": "Jetzt wird der Bus sauber!",
         "charge_start": "Der Bus tankt Strom!",
         "workshop_open": "Die Räder-Werkstatt! Such dir Reifen und Felgen aus.",
         "workshop_done": "Toll! Die neuen Räder sind dran.",
@@ -225,9 +226,9 @@ def build_clip_catalog() -> dict[str, str]:
         "cam_cockpit": "Du bist der Busfahrer!",
         "cam_look_right": "Blick zur Haltestelle.",
         "only_2d": "Auf diesem Gerät gibt es nur die 2D-Fahrt.",
-        "siren_fire": "Tatütata! Die Feuerwehr kommt!",
-        "siren_ambulance": "Tatütata! Ein Rettungswagen!",
-        "siren_police": "Tatütata! Die Polizei kommt!",
+        "siren_fire": "Schau mal, die Feuerwehr kommt!",
+        "siren_ambulance": "Schau mal, ein Rettungswagen kommt!",
+        "siren_police": "Schau mal, die Polizei kommt!",
         "garbage_truck": "Schau mal, das Müllauto!",
         "hint_gas": "Drück auf das grüne Gaspedal!",
         "hint_doors": "Drück auf den gelben Knopf, dann gehen die Türen auf!",
@@ -242,7 +243,7 @@ def build_clip_catalog() -> dict[str, str]:
         "good_ride": "Gute Fahrt!",
         "continue_ride": "Weiter geht's!",
         "hint_gas_hold": "Halt das grüne Gaspedal gedrückt!",
-        "missed_short": "Ups, vorbei! Macht nichts.",
+        "missed_short": "Vorbei! Macht nichts.",
         "depot_hello": "Such dir einen Bus aus!",
         "hint_go": "Drück auf den grünen Pfeil!",
         "someone_wants_off": "Da möchte jemand aussteigen!",

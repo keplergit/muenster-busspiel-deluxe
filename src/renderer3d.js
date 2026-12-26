@@ -405,7 +405,8 @@ export class Renderer3D {
       return g;
     };
     const cup = new Kit();
-    cup.cyl('matte', 0, -0.52, -0.06, 0.055, 0.075, 0.13, '#ffd200', 10);
+    cup.cyl('matte', 0, -0.05, 0, 0.034, 0.044, 0.1, '#ffd200', 14);
+    cup.cyl('matte', 0, 0.044, 0, 0.038, 0.038, 0.008, '#5a3418', 14);
     return { pee: make(wc), drink: make(cafe), cup: cup.geometry('matte') };
   }
 
@@ -434,11 +435,11 @@ export class Renderer3D {
     this._put(who.root, lerp(door, goal[0], walk), lat, lat > 5.7 ? PAVEMENT_Y : 0.36, heading);
     who.pose({ phase: phase === 'break' ? null : state.time * 10, time: state.time });
     if (phase === 'break') {
-      const sip = Math.max(0, Math.sin(state.time * 2.6));
-      who.arms[1].rotation.x = 1.0 + sip * 1.25;
+      who.sip(Math.max(0, Math.sin(state.time * 2.6)));
       if (!who.cup) {
         who.cup = new THREE.Mesh(cup, this.world.mats.matte);
-        who.arms[1].add(who.cup);
+        who.cup.position.z = -0.05;
+        who.hands[1].add(who.cup);
       }
     } else if (who.cup) {
       who.cup.removeFromParent();

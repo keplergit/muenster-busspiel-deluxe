@@ -1,13 +1,17 @@
 /**
- * Sound effects are synthesised, the voice consists of recorded clips (public/audio/voice).
+ * Sound effects are real recordings (public/audio/sfx, see sounds.js); only the electric motor, the tyres on the road and
+ * the little tones of the buttons are synthesised. The voice consists of recorded clips (public/audio/voice).
  *
  *   engine, rain, siren -> bed --+
  *   effects ---------------> fx -+-> master -> limiter -> speakers (gentle on small ears)
  *   voice clips ------> voiceBus ------------^   ("Geräusche" and "Stimme" are independent of each other)
  */
 import { createVoiceQueue } from './voiceQueue.js';
+import { LEAD, LOOPS, SIREN_PITCH, SOUNDS, SOUND_NAMES, nearness } from './sounds.js';
 
 const VOICE_URL = './public/audio/voice/';
+const SFX_URL = './public/audio/sfx/';
+const TOO_LATE_MS = 350; // a sound that was not ready in time stays away: a horn long after the tap would confuse
 const MAX_DECODED = 40; // all clips decoded would take about 170 MB
 const MAX_DOWNLOADS = 3;
 const RETRY_MS = 30000;
@@ -33,8 +37,9 @@ class BusAudio {
   constructor() {
     this.ctx = null;
     this.engine = null;
-    this.siren = null;
-    this.rainGain = null;
+    this.samples = new Map(); // name -> promise of the recording, null if it is not available
+    this.running = new Map(); // name -> { src, g } of what is playing right now
+    this.played = []; // the last sounds, for tests and debugging
     this.soundOn = true;
     this.voiceOn = true;
     this.clips = new Map(); // id -> { state: 'waiting' | 'loading' | 'loaded' | 'failed', bytes, failedAt }
@@ -82,6 +87,7 @@ class BusAudio {
       this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.loadSounds();
     }
     // Also 'interrupted' (iOS, after a phone call) has to be woken up again.
     if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {});
@@ -106,6 +112,99 @@ class BusAudio {
 
   resume() {
     this.ctx?.resume().catch(() => {});
+  }
+
+  // -------------------------------------------------------------- recordings
+
+  /** Downloads all recordings, and unpacks them as soon as sound is allowed. */
+  loadSounds() {
+    this.sfxBytes ||= new Map();
+    for (const name of SOUND_NAMES) {
+      if (!this.sfxBytes.has(name)) {
+        this.sfxBytes.set(name, fetch(`${SFX_URL}${name}.mp3`)
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+          .catch(() => {
+            this.sfxBytes.delete(name); // offline for a moment: play() asks again
+            this.samples.delete(name);
+            return null;
+          }));
+      }
+      if (!this.ctx || this.samples.has(name)) continue;
+      const entry = { buffer: null };
+      this.samples.set(name, entry);
+      entry.ready = this.sfxBytes.get(name)
+        .then((bytes) => bytes && new Promise((ok, no) => { this.ctx.decodeAudioData(bytes, ok, no)?.catch(no); }))
+        .then((buffer) => { entry.buffer = buffer; })
+        .catch(() => {}); // the pictures still explain everything
+    }
+  }
+
+  /** Plays a recording once. Playing it again restarts it, so hammering on the horn does not pile up. */
+  play(name, { delay = 0, vol = 1, rate = 1 } = {}) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    if (!this.samples.has(name)) this.loadSounds();
+    const entry = this.samples.get(name);
+    if (!entry.buffer) {
+      const asked = performance.now();
+      entry.ready.then(() => { if (entry.buffer && performance.now() - asked < TOO_LATE_MS) this.play(name, { delay, vol, rate }); });
+      return;
+    }
+    this.stop(name, 0.03);
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    src.buffer = entry.buffer;
+    src.playbackRate.value = rate;
+    g.gain.value = SOUNDS[name] * vol;
+    src.connect(g).connect(this.fx);
+    src.start(ctx.currentTime + delay);
+    const mine = { src, g };
+    this.running.set(name, mine);
+    src.onended = () => {
+      g.disconnect();
+      if (this.running.get(name) === mine) this.running.delete(name);
+    };
+    this.played.push(name);
+    if (this.played.length > 200) this.played.shift();
+  }
+
+  /** Fades a recording out. */
+  stop(name, seconds = 0.3) {
+    const r = this.running.get(name);
+    if (!r) return;
+    const t = this.ctx.currentTime;
+    r.g.gain.setTargetAtTime(0, t, seconds / 4);
+    r.src.stop(t + seconds);
+    this.running.delete(name);
+  }
+
+  /** Endless recording: silent until its volume is set, and only running while it can be heard. */
+  loop(name, vol, rate = 1, ease = 0.1) {
+    const t = this.ctx.currentTime;
+    let r = this.running.get(name);
+    if (!r) {
+      const buffer = this.samples.get(name)?.buffer;
+      if (vol < 0.001 || !buffer) return;
+      const src = this.ctx.createBufferSource();
+      const g = this.ctx.createGain();
+      src.buffer = buffer;
+      src.loop = true;
+      src.loopStart = LEAD;
+      src.loopEnd = LEAD + LOOPS[name];
+      src.playbackRate.value = rate;
+      g.gain.value = 0;
+      src.connect(g).connect(this.bed);
+      src.start(t, LEAD);
+      src.onended = () => g.disconnect();
+      r = { src, g };
+      this.running.set(name, r);
+    }
+    if (vol < 0.001) {
+      this.stop(name, 0.6);
+      return;
+    }
+    r.g.gain.setTargetAtTime(vol, t, ease);
+    r.src.playbackRate.setTargetAtTime(rate, t, ease);
   }
 
   // -------------------------------------------------------------- building blocks
@@ -162,61 +261,48 @@ class BusAudio {
     return g;
   }
 
-  // -------------------------------------------------------------- engine, road, rain, siren (called every frame)
+  // -------------------------------------------------------------- engine, road, rain, other vehicles (called every frame)
 
-  update({ speedMs, accel, isElectric, driving, rain, siren }) {
+  /** `siren` and `garbage`: the vehicle that can be heard, or null. */
+  update({ speedMs, accel, isElectric, driving, rain, siren, garbage }) {
     this.queue.tick();
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     const t = ctx.currentTime;
-    if (!this.engine) this._startLoops();
+    if (!this.engine) this._startEngine();
     const e = this.engine;
     const norm = Math.min(1, speedMs / 14);
     const load = Math.max(0, Math.min(1, accel / 2.5));
-    let vol = 0;
 
-    if (isElectric) {
-      // Electric axle: rising whine that sings while accelerating and braking.
-      e.a.type = 'sine';
-      e.b.type = 'triangle';
-      e.a.frequency.setTargetAtTime(150 + norm * 520, t, 0.06);
-      e.b.frequency.setTargetAtTime(302 + norm * 1046, t, 0.06);
-      e.filter.frequency.setTargetAtTime(700 + norm * 1100, t, 0.08);
-      if (driving && speedMs > 0.1) vol = 0.01 + norm * 0.012 + load * 0.026 + (accel < -0.8 ? 0.014 : 0);
-    } else {
-      // Diesel: four gears, the revs drop with every gear change.
-      e.a.type = 'sawtooth';
-      e.b.type = 'square';
-      const gear = Math.min(3, Math.floor(norm * 4));
-      const revs = speedMs < 0.3 ? 0.18 : 0.35 + (norm * 4 - gear) * 0.5 + gear * 0.04;
-      e.a.frequency.setTargetAtTime(38 + revs * 62, t, 0.09);
-      e.b.frequency.setTargetAtTime(19 + revs * 31, t, 0.09);
-      e.filter.frequency.setTargetAtTime(150 + revs * 160 + load * 180, t, 0.1);
-      if (driving) vol = 0.035 + load * 0.05 + norm * 0.015;
-    }
-    e.gain.gain.setTargetAtTime(vol, t, 0.1);
+    // Electric axle: rising whine that sings while accelerating and braking.
+    e.a.frequency.setTargetAtTime(150 + norm * 520, t, 0.06);
+    e.b.frequency.setTargetAtTime(302 + norm * 1046, t, 0.06);
+    e.filter.frequency.setTargetAtTime(700 + norm * 1100, t, 0.08);
+    const whine = isElectric && driving && speedMs > 0.1 ? 0.01 + norm * 0.012 + load * 0.026 + (accel < -0.8 ? 0.014 : 0) : 0;
+    e.gain.gain.setTargetAtTime(whine, t, 0.1);
+    // Diesel: four gears, the revs drop with every gear change.
+    const gear = Math.min(3, Math.floor(norm * 4));
+    const revs = speedMs < 0.3 ? 0 : 0.2 + (norm * 4 - gear) * 0.45 + gear * 0.08;
+    this.loop('diesel', driving && !isElectric ? 0.2 + load * 0.16 + norm * 0.06 : 0, 0.92 + revs * 0.75, 0.12);
+
     e.roll.gain.setTargetAtTime(driving ? norm * (rain ? 0.05 : 0.03) : 0, t, 0.15);
-    this.rainGain.gain.setTargetAtTime(rain ? 0.045 : 0, t, 0.4);
+    this.loop('rain', rain ? 0.26 : 0, 1, 0.4);
+
+    // Louder as they come closer, and lower once they have passed
+    const pass = (v) => (v.rel > 0 ? 1.03 : 0.97);
+    this.loop('siren', siren ? nearness(siren.rel, 130) * 0.3 : 0, siren ? pass(siren) * SIREN_PITCH[siren.type] : 1);
+    this.loop('garbage', garbage ? nearness(garbage.rel, 60) * 0.32 : 0, garbage ? pass(garbage) : 1);
+
     // Quickly out of the way of the voice, slowly back again
     const speaking = this.queue.speaking;
     this.bed.gain.setTargetAtTime(speaking ? 0.35 : 1, t, speaking ? 0.03 : 0.12);
-    this.fx.gain.setTargetAtTime(speaking ? 0.7 : 1, t, speaking ? 0.03 : 0.12);
-
-    // Martinshorn: gets louder as it comes closer, and lower once it has passed.
-    const near = siren ? Math.max(0, 1 - Math.abs(siren.rel) / 130) : 0;
-    e.sirenGain.gain.setTargetAtTime(near * near * 0.075, t, 0.1);
-    if (siren) {
-      const low = siren.type === 'police' ? 466 : 440;
-      const high = siren.type === 'police' ? 622 : 587;
-      const doppler = siren.rel > 0 ? 1.05 : 0.95;
-      const note = Math.floor(t / 0.62) % 2 ? high : low;
-      e.siren.frequency.setTargetAtTime(note * doppler, t, 0.012);
-    }
+    this.fx.gain.setTargetAtTime(speaking ? 0.6 : 1, t, speaking ? 0.03 : 0.12);
   }
 
-  _startLoops() {
+  _startEngine() {
     const ctx = this.ctx;
     const e = { a: ctx.createOscillator(), b: ctx.createOscillator(), filter: ctx.createBiquadFilter(), gain: ctx.createGain() };
+    e.b.type = 'triangle';
     e.filter.type = 'lowpass';
     e.gain.gain.value = 0;
     e.a.connect(e.filter);
@@ -225,17 +311,6 @@ class BusAudio {
     e.a.start();
     e.b.start();
     e.roll = this.loopNoise('bandpass', 240, 0.7);
-    this.rainGain = this.loopNoise('highpass', 1800, 0.4);
-
-    e.siren = ctx.createOscillator();
-    e.siren.type = 'sawtooth';
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 1500;
-    e.sirenGain = ctx.createGain();
-    e.sirenGain.gain.value = 0;
-    e.siren.connect(f).connect(e.sirenGain).connect(this.bed);
-    e.siren.start();
     this.engine = e;
   }
 
@@ -244,52 +319,15 @@ class BusAudio {
   click() { this.tone(620, 0.07, { vol: 0.07, to: 480 }); }
   pop() { this.tone(420, 0.12, { vol: 0.12, to: 880 }); }
   nope() { this.tone(260, 0.16, { type: 'triangle', vol: 0.08, to: 220 }); }
-  blinkerTick(on) { this.noise(0.03, { from: on ? 2600 : 1900, q: 4, vol: 0.16, attack: 0.002 }); }
-  stopBell() {
-    this.tone(1046, 0.5, { vol: 0.12 });
-    this.tone(1318, 0.7, { vol: 0.1, delay: 0.16 });
-  }
-  gong() {
-    [659, 523, 784].forEach((f, i) => this.tone(f, 0.55, { vol: 0.08, delay: i * 0.17 }));
-  }
-  brakeHiss() { this.noise(0.35, { type: 'highpass', from: 2600, vol: 0.045 }); }
-
+  blinkerTick(on) { this.play(on ? 'tick_on' : 'tick_off'); }
+  stopBell() { this.play('bell'); }
+  gong() { this.play('gong'); }
+  brakeHiss() { this.play('brake'); }
   doors(opening) {
-    this.noise(0.5, { from: opening ? 1900 : 1100, to: opening ? 900 : 2100, vol: 0.1 });
-    if (opening) {
-      this.tone(784, 0.18, { vol: 0.06, delay: 0.05 });
-      this.tone(988, 0.25, { vol: 0.06, delay: 0.2 });
-    } else {
-      [0, 0.18, 0.36].forEach((d) => this.tone(880, 0.1, { vol: 0.05, delay: d }));
-      this.noise(0.09, { from: 220, vol: 0.2, delay: 0.85, attack: 0.004 });
-    }
+    this.stop(opening ? 'doors_close' : 'doors_open', 0.1);
+    this.play(opening ? 'doors_open' : 'doors_close');
   }
-
-  honk() {
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 1300;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.2, t + 0.03);
-    g.gain.setValueAtTime(0.2, t + 0.42);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.56);
-    f.connect(g).connect(this.fx);
-    for (const [freq, type, vol] of [[311, 'sawtooth', 0.5], [392, 'sawtooth', 0.5], [156, 'triangle', 0.4]]) {
-      const osc = ctx.createOscillator();
-      const og = ctx.createGain();
-      osc.type = type;
-      og.gain.value = vol;
-      osc.frequency.setValueAtTime(freq * 0.97, t);
-      osc.frequency.linearRampToValueAtTime(freq, t + 0.05);
-      osc.connect(og).connect(f);
-      osc.start(t);
-      osc.stop(t + 0.6);
-    }
-  }
+  honk() { this.play('horn'); }
 
   /** One note per passenger, going up the scale: counting you can hear. */
   passenger(n) {
@@ -298,7 +336,8 @@ class BusAudio {
   }
 
   star() {
-    [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.4, { type: 'triangle', vol: 0.11, delay: i * 0.07 }));
+    [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.4, { type: 'triangle', vol: 0.08, delay: i * 0.07 }));
+    this.play('sparkle');
   }
 
   fanfare() {
@@ -308,33 +347,16 @@ class BusAudio {
     });
   }
 
-  quack() {
-    [0, 0.26, 0.6].forEach((d) => {
-      this.tone(560, 0.13, { type: 'sawtooth', vol: 0.045, to: 360, delay: d });
-    });
-  }
-
-  toiletFlush() { this.noise(1.3, { from: 1500, to: 380, vol: 0.11, attack: 0.2 }); }
-  slurp() {
-    this.noise(0.5, { from: 700, to: 2200, q: 5, vol: 0.12 });
-    this.tone(330, 0.35, { vol: 0.07, to: 440, delay: 0.7 });
-  }
-  bubbles() {
-    for (let i = 0; i < 6; i++) this.tone(380 + Math.random() * 500, 0.1, { vol: 0.05, to: 1100, delay: i * 0.09 });
-    this.noise(0.8, { from: 900, to: 2400, vol: 0.05 });
-  }
-  /** Impact wrench: off with the old wheel, on with the new one. */
-  wrench() {
-    for (const start of [0, 0.95]) {
-      for (let i = 0; i < 7; i++) this.noise(0.035, { from: 1500 + (i % 2) * 700, q: 5, vol: 0.17, attack: 0.002, delay: start + i * 0.042 });
-      this.tone(150, 0.3, { type: 'sawtooth', vol: 0.03, to: 210, delay: start });
-    }
-    this.noise(0.12, { from: 180, vol: 0.22, attack: 0.004, delay: 0.42 });
-  }
+  applause() { this.play('applause', { delay: 0.5 }); }
+  quack() { this.play('quack'); }
+  toiletFlush() { this.play('flush'); }
+  /** Cocoa is poured into the cup. */
+  cocoa() { this.play('cocoa'); }
+  wash() { this.play('wash'); }
+  /** Ratchet: off with the old wheel, on with the new one. */
+  wrench() { this.play('wrench'); }
   /** Ratchet of a freely turning wheel, slowing down. */
-  spin() {
-    for (let i = 0, t = 0; i < 16; i++, t += 0.03 + i * 0.006) this.noise(0.02, { from: 2100, q: 6, vol: 0.12 - i * 0.005, attack: 0.002, delay: t });
-  }
+  spin() { this.play('spin'); }
   zap() {
     this.tone(180, 0.5, { type: 'triangle', vol: 0.09, to: 720 });
     this.tone(1200, 0.18, { vol: 0.05, delay: 0.42 });
@@ -352,9 +374,10 @@ class BusAudio {
     return this.queue.push({ ids, cls, ...opts });
   }
 
-  /** Forget everything that was still to be said, e.g. when the screen changes. */
+  /** Forget everything that was still to be said and let the long sounds end, e.g. when the screen changes. */
   hush() {
     this.queue.clear();
+    for (const name of ['wash', 'applause', 'flush', 'quack']) this.stop(name);
   }
 
   /** Downloads clips in the background. `soon`: before everything else that is waiting. */

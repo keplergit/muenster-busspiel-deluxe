@@ -850,7 +850,7 @@
     },
     "missed_stop": {
       "file": "missed_stop.mp3",
-      "text": "Ups! Da war eine Haltestelle. Macht nichts, wir fahren weiter."
+      "text": "Vorbei! Da war eine Haltestelle. Macht nichts, wir fahren weiter."
     },
     "haltestelle_word": {
       "file": "haltestelle_word.mp3",
@@ -894,7 +894,7 @@
     },
     "break_yummy": {
       "file": "break_yummy.mp3",
-      "text": "Mmmh, lecker!"
+      "text": "Der Kakao ist lecker!"
     },
     "break_return": {
       "file": "break_return.mp3",
@@ -994,7 +994,7 @@
     },
     "wash_start": {
       "file": "wash_start.mp3",
-      "text": "Blubb blubb! Der Bus wird sauber."
+      "text": "Jetzt wird der Bus sauber!"
     },
     "charge_start": {
       "file": "charge_start.mp3",
@@ -1110,15 +1110,15 @@
     },
     "siren_fire": {
       "file": "siren_fire.mp3",
-      "text": "Tatütata! Die Feuerwehr kommt!"
+      "text": "Schau mal, die Feuerwehr kommt!"
     },
     "siren_ambulance": {
       "file": "siren_ambulance.mp3",
-      "text": "Tatütata! Ein Rettungswagen!"
+      "text": "Schau mal, ein Rettungswagen kommt!"
     },
     "siren_police": {
       "file": "siren_police.mp3",
-      "text": "Tatütata! Die Polizei kommt!"
+      "text": "Schau mal, die Polizei kommt!"
     },
     "garbage_truck": {
       "file": "garbage_truck.mp3",
@@ -1170,7 +1170,7 @@
     },
     "missed_short": {
       "file": "missed_short.mp3",
-      "text": "Ups, vorbei! Macht nichts."
+      "text": "Vorbei! Macht nichts."
     },
     "depot_hello": {
       "file": "depot_hello.mp3",
@@ -1417,7 +1417,7 @@
     "Erst anhalten, dann Türen auf!": "stop_first",
     "Die Leute warten! Mach die Türen auf.": "people_waiting",
     "Moment, es steigen noch Leute ein!": "wait_boarding",
-    "Ups! Da war eine Haltestelle. Macht nichts, wir fahren weiter.": "missed_stop",
+    "Vorbei! Da war eine Haltestelle. Macht nichts, wir fahren weiter.": "missed_stop",
     "Haltestelle": "haltestelle_word",
     "Endhaltestelle.": "endhaltestelle_word",
     "Alle bitte aussteigen!": "alle_aussteigen",
@@ -1428,7 +1428,7 @@
     "Grün! Weiterfahren!": "green_drive",
     "Der Busfahrer muss mal Pipi!": "break_pee",
     "Der Busfahrer macht eine Kakaopause!": "break_cocoa",
-    "Mmmh, lecker!": "break_yummy",
+    "Der Kakao ist lecker!": "break_yummy",
     "Der Busfahrer kommt zurück.": "break_return",
     "Jetzt wenden wir!": "break_turn",
     "Und jetzt fahren wir wieder zurück!": "break_back",
@@ -1453,7 +1453,7 @@
     "Hurra! Der Dino-Bus!": "unlock_dino",
     "Hurra! Der Bienen-Bus!": "unlock_bee",
     "Hurra! Der Weltraum-Bus!": "unlock_space",
-    "Blubb blubb! Der Bus wird sauber.": "wash_start",
+    "Jetzt wird der Bus sauber!": "wash_start",
     "Der Bus tankt Strom!": "charge_start",
     "Die Räder-Werkstatt! Such dir Reifen und Felgen aus.": "workshop_open",
     "Toll! Die neuen Räder sind dran.": "workshop_done",
@@ -1482,9 +1482,9 @@
     "Du bist der Busfahrer!": "cam_cockpit",
     "Blick zur Haltestelle.": "cam_look_right",
     "Auf diesem Gerät gibt es nur die 2D-Fahrt.": "only_2d",
-    "Tatütata! Die Feuerwehr kommt!": "siren_fire",
-    "Tatütata! Ein Rettungswagen!": "siren_ambulance",
-    "Tatütata! Die Polizei kommt!": "siren_police",
+    "Schau mal, die Feuerwehr kommt!": "siren_fire",
+    "Schau mal, ein Rettungswagen kommt!": "siren_ambulance",
+    "Schau mal, die Polizei kommt!": "siren_police",
     "Schau mal, das Müllauto!": "garbage_truck",
     "Drück auf das grüne Gaspedal!": "hint_gas",
     "Drück auf den gelben Knopf, dann gehen die Türen auf!": "hint_doors",
@@ -1497,7 +1497,7 @@
     "Gute Fahrt!": "good_ride",
     "Weiter geht's!": "continue_ride",
     "Halt das grüne Gaspedal gedrückt!": "hint_gas_hold",
-    "Ups, vorbei! Macht nichts.": "missed_short",
+    "Vorbei! Macht nichts.": "missed_short",
     "Such dir einen Bus aus!": "depot_hello",
     "Drück auf den grünen Pfeil!": "hint_go",
     "Da möchte jemand aussteigen!": "someone_wants_off",

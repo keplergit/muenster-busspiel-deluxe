@@ -435,12 +435,14 @@ export class Bus3D {
         k.box('inside', s * (x0 - 0.02), 0.36, zOf(a), 0.04, 0.72, ARCH.half * 2, '#7c8994');
         k.box('inside', (s * (x0 + x1)) / 2, ARCH.top, zOf(a), x1 - x0, 0.03, ARCH.half * 2, '#7c8994', { bottom: true });
         for (const e of [-1, 1]) k.box('inside', (s * (x0 + x1)) / 2, 0.36, zOf(a) + e * (ARCH.half - 0.01), x1 - x0, 0.7, 0.02, '#7c8994');
-        const tunnel = new THREE.CylinderGeometry(0.6, 0.6, 0.5, 18, 1, true).rotateZ(Math.PI / 2);
+        // Round lining above the tyre. It ends at the lower edge of the body: a full ring would stick out below the bus.
+        const open = Math.asin((0.43 - Y0) / 0.6);
+        const tunnel = new THREE.CylinderGeometry(0.6, 0.6, 0.5, 20, 1, true, -open, Math.PI + 2 * open).rotateZ(Math.PI / 2);
         for (let i = 0; i < tunnel.attributes.normal.count * 3; i++) tunnel.attributes.normal.array[i] *= -1;
         const ix = tunnel.index.array;
         for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
         k.geom('trim', tunnel, '#14181c', new THREE.Matrix4().makeTranslation(s * (HW - 0.25), 0.43, zOf(a)));
-        k.box('trim', s * (ARCH.inner + 0.015), 0.24, zOf(a), 0.03, 0.8, 1.2, '#14181c');
+        k.box('trim', s * (ARCH.inner + 0.015), Y0, zOf(a), 0.03, 0.74, 1.2, '#14181c');
       }
     }
 
@@ -643,7 +645,7 @@ export class Bus3D {
     this.tilt.add(this.steeringBase);
 
     this.driver = new THREE.Mesh(seatedGeometry(DRIVER), passengerMat);
-    this.driver.position.set(-0.62, 1.12, -4.2);
+    this.driver.position.set(-0.62, 1.12, -4.34);
     this.tilt.add(this.driver);
 
     this.wipers = [-0.62, 0.42].map((x) => {

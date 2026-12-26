@@ -107,6 +107,20 @@ test('floor and seats leave the wheel arches free', () => {
   }
 });
 
+test('nothing of the wheel arches sticks out below the bus', () => {
+  for (const type of ['ebus', 'gelenk', 'solo']) {
+    const bus = build(type, 'storybook');
+    const zs = bus.wheels.map(({ steer }) => steer.getWorldPosition(new THREE.Vector3()).z);
+    const low = new Set();
+    for (const [mesh, tri] of bodyTriangles(bus)) {
+      for (const p of tri) {
+        if (Math.abs(p.x) > 0.96 && p.y < BODY.skirt - 0.02 && zs.some((z) => Math.abs(p.z - z) < 0.75)) low.add(`${mesh.material.type} ${p.x.toFixed(2)}/${p.y.toFixed(2)}/${p.z.toFixed(2)}`);
+      }
+    }
+    assert.deepEqual([...low].slice(0, 5), [], type);
+  }
+});
+
 test('nobody leans out through the side wall', () => {
   for (const type of ['ebus', 'gelenk']) {
     const bus = build(type, 'storybook');
